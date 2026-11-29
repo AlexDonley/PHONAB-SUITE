@@ -5,9 +5,7 @@ import {
     setLanguage, startRecLoop, stopRecLoop
 } from '../../js_modules/speech-rec.js'
 import { 
-    genWPStrToArr, 
-    compareWords, linearCompArr,
-    clusterCompArr, queueToArr,
+    genWPStrToArr, queueToArr,
     createComparer, toScoreArray, makeFuzzyMatcher 
 } from '../../js_modules/word-process.js'
 import { synthSpeak } from '../../js_modules/speech-synth.js'

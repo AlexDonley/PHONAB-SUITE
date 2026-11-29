@@ -60,6 +60,7 @@ boardWin.volume = 0.4
 
 let wordlist = []
 let boardQueue = []
+let noRepQueue = []
 let unspoken = []
 
 let listIndeces = []
@@ -81,12 +82,12 @@ let listenBool = false
 
 let fullWordlist
 
-
 function populateGameBoard(arr) {
     const spacing = "1fr "
     
     gameBoard.innerHTML = ''
     boardQueue = []
+    noRepQueue = []
 
     arr.forEach(word => {
         unspoken.push(word.toLowerCase())
@@ -98,11 +99,15 @@ function populateGameBoard(arr) {
 
     totalTiles = boardWidth * boardHeight
 
-    let iterations = Math.ceil(totalTiles / arr.length)
-    console.log(iterations)
+    const iterations = Math.ceil(totalTiles / arr.length)
 
-    for (let n=0; n < iterations; n++) {
+    for (let n = 0; n < iterations; n++) {
         const shuffledArr = shuffle(arr)
+
+        if (n === 0) {
+            noRepQueue = shuffledArr.slice(0, totalTiles)
+        }
+
         boardQueue = boardQueue.concat(shuffledArr)
     }
 
@@ -127,7 +132,7 @@ function populateWordOptions() {
        
     userPickList.innerHTML = ''
 
-    for (let i=0; i<fullWordlist.length; i++) {
+    for (let i = 0; i < fullWordlist.length; i++) {
         let newOption = document.createElement('option')
         newOption.innerText = fullWordlist[i].title
         newOption.value = i
@@ -189,7 +194,10 @@ function dequeueOption() {
 
 // Speech rec section
 
+import { createComparer, matchUtteranceListSent } from "../../js_modules/word-process.js";
 setLanguage('en')
+
+const cmp = await createComparer();
 
 speechRec.addEventListener("result", (e) => {
   
@@ -203,25 +211,33 @@ speechRec.addEventListener("result", (e) => {
     speechNow.innerHTML = ""
     speechNow.innerText = text
 
-    //const utteredWords = genWPStrToArr(text, targetLang)
-
     if (e.results[0].isFinal) {
-        console.log('Comparing sentences...')
 
         const logDiv = document.createElement('div')
-        logDiv.classList.add("one-log")
-        logDiv.classList.add("text-" + teamColors[turn - 1])
-        logDiv.innerText = text
+        logDiv.classList.add("one-log");
+        logDiv.classList.add("text-" + teamColors[turn - 1]);
+        logDiv.innerText = text;
 
-        speechNow.innerHTML = ""
+        speechNow.innerHTML = "";
 
-        speechLog.prepend(logDiv)
+        speechLog.prepend(logDiv);
         
-        checkBoard(text, turn)
+        console.log('Comparing sentences...');
+        const result = cmp.matchListSent(
+            noRepQueue,
+            text,
+            {
+                'sent': "He made _ out of _.",
+                'blanks': [["a mouth", "eyes", "a man"], ["bacon", "olives", "stinky cheese"]],
+            }
+        )
+        console.log(JSON.stringify(result, null, 2));
+        checkBoard(text, turn);
+
         if (attemptCount >= attemptLimit) {
-            nextPhase()
+            nextPhase();
         } else {
-            attemptCount++
+            attemptCount++;
         }
     }
 })

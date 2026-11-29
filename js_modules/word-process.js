@@ -532,6 +532,37 @@ export const DEFAULT_CONFIG = {
   // Predicate tiers, tried in order for each token pair.
   matchers: [exactMatcher],
 
+  // How in-order alignment chooses between equally good bindings of repeated words.
+  alignment: {
+    // Among equally good alignments, prefer contiguous runs. Fixes a lone
+    // "ate a slice of pork" binding to the FIRST "ate a ... of" in the target.
+    contiguityBonus: true,
+    // Only used when compare() is given { prior }, a previous result (or score
+    // array). Words already complete in it are "retreads" if matched again:
+    //   "avoid"   - heavily deprioritized, so speech binds to incomplete instances
+    //   "exclude" - never matched again; kept as complete
+    //   "allow"   - treated like any other word
+    retread: "avoid",
+    retreadWeight: 0.05,  // "avoid": value of a retread match relative to 1
+    completeAt: 1,        // prior score at/above which a word counts as complete
+  },
+
+  // matchListSent(): vocabulary list + sentence-frame scoring.
+  listSentence: {
+    perWord: 100,          // points per vocabulary word uttered
+    maxMultiplier: 2,      // sentence multiplier ranges from 1 up to this
+    blankPattern: "_+",    // regex source marking a blank in the sentence string
+    // Blend of sentence signals feeding the multiplier (normalized by their sum).
+    // Default: only blank placement counts. e.g. { text: 1, context: 1 } also
+    // rewards saying the fixed words of the sentence.
+    weights: { text: 0, context: 1 },
+    partialBlankCredit: true, // false: a blank scores only when fully correct (1 or 0)
+    // A blank only counts as "placed in context" if the fixed words next to it
+    // were actually said: its score is scaled by their scores (so saying just
+    // the vocabulary, without the sentence, earns no multiplier).
+    requireFrame: true,
+  },
+
   outOfOrder: {
     mode: "flat",     // "none" | "flat" | "proportional"
     flatValue: 0.5,   // used by "flat"
@@ -717,45 +748,66 @@ function matchSpan(tokens, utt, j, matchers, ctx) {
 /* ------------------------------------------------------------------ */
 
 /**
- * Pass 1: LCS-style DP that maximizes the number of target words matched
- * in order. Unlike a plain LCS, a match step can consume several tokens on
- * either side (that's what makes contractions/compounds work).
+ * Pass 1: LCS-style DP over (target word, utterance token). Objective, in order:
+ *   1. Maximize matched target words. Words already complete in a prior call
+ *      are worth far less ("retreads"), so with repeated words, speech binds to
+ *      INCOMPLETE instances instead of re-crediting finished ones.
+ *   2. Among equal totals, prefer contiguous runs: a tiny bonus for each match
+ *      that directly follows another in both target and utterance. The bonus
+ *      is scaled so all of them together can never outweigh one real match.
+ * A match step can consume several tokens on either side (contractions/compounds).
  */
-function alignInOrder(variants, utt, matchers, ctx) {
+function alignInOrder(variants, utt, matchers, ctx, { weights, blocked, adj }) {
   const n = variants.length;
   const m = utt.length;
-  const best = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  const grid = (fill) =>
+    Array.from({ length: n + 1 }, () => new Float64Array(m + 1).fill(fill));
+  const best = grid(0);              // best total from (i, j), any first step
+  const matchBest = grid(-Infinity); // best total from (i, j) if first step is a match
+  const matchChoice = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(null));
   const choice = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(null));
+  const EPS = 1e-9;
 
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m; j >= 0; j--) {
-      let bestVal = best[i + 1][j]; // default: skip this target word
-      let bestChoice = null;
-
-      if (j < m && best[i][j + 1] > bestVal) {
-        bestVal = best[i][j + 1]; // skip this utterance token
-        bestChoice = "skipUtt";
-      }
-
-      let matchVal = -1;
-      let matchChoice = null;
+      // Best way to start with a match here.
+      let mv = -Infinity;
+      let mc = null;
       for (const v of variants[i]) {
+        if (blocked && blocked.slice(i, i + v.span).some(Boolean)) continue;
         const label = matchSpan(v.tokens, utt, j, matchers, ctx);
         if (!label) continue;
-        const val = v.span + best[i + v.span][j + v.tokens.length];
-        if (val > matchVal) {
-          matchVal = val;
-          matchChoice = { variant: v, label };
+        const ni = i + v.span;
+        const nj = j + v.tokens.length;
+        let next = best[ni][nj];
+        let force = false; // true = next step must also be a match (earns the bonus)
+        if (matchBest[ni][nj] + adj > next + EPS) {
+          next = matchBest[ni][nj] + adj;
+          force = true;
+        }
+        let w = 0;
+        for (let k = 0; k < v.span; k++) w += weights[i + k];
+        if (w + next > mv + EPS) {
+          mv = w + next;
+          mc = { variant: v, label, force };
         }
       }
-      // Ties go to matching (and to the earliest, i.e. most exact, variant).
-      if (matchChoice && matchVal >= bestVal) {
-        bestVal = matchVal;
-        bestChoice = matchChoice;
-      }
+      matchBest[i][j] = mv;
+      matchChoice[i][j] = mc;
 
-      best[i][j] = bestVal;
-      choice[i][j] = bestChoice;
+      // Overall best: skip target word, skip utterance token, or match.
+      let bv = best[i + 1][j];
+      let bc = null; // null = skip target word
+      if (j < m && best[i][j + 1] > bv + EPS) {
+        bv = best[i][j + 1];
+        bc = "skipUtt";
+      }
+      if (mc && mv >= bv - EPS) {
+        bv = mv;
+        bc = "match";
+      }
+      best[i][j] = bv;
+      choice[i][j] = bc;
     }
   }
 
@@ -764,12 +816,13 @@ function alignInOrder(variants, utt, matchers, ctx) {
   const used = new Array(m).fill(false);
   let i = 0;
   let j = 0;
+  let must = false;
   while (i < n) {
-    const c = choice[i][j];
-    if (c === null) i++;
-    else if (c === "skipUtt") j++;
+    const kind = must ? "match" : choice[i][j];
+    if (kind === null) i++;
+    else if (kind === "skipUtt") j++;
     else {
-      const { variant, label } = c;
+      const { variant, label, force } = matchChoice[i][j];
       for (let k = 0; k < variant.span; k++) {
         placements[i + k] = {
           label: label === "exact" ? variant.type : label,
@@ -781,6 +834,7 @@ function alignInOrder(variants, utt, matchers, ctx) {
       for (let k = 0; k < variant.tokens.length; k++) used[j + k] = true;
       i += variant.span;
       j += variant.tokens.length;
+      must = force;
     }
   }
   return { placements, used };
@@ -793,17 +847,18 @@ function outOfOrderCredit(displacement, n, m, cfg) {
 }
 
 /** Pass 2: leftover target words look for leftover utterance tokens anywhere. */
-function placeOutOfOrder(variants, utt, placements, used, config, ctx) {
+function placeOutOfOrder(variants, utt, placements, used, config, ctx, skip) {
   const { mode } = config.outOfOrder;
   if (mode === "none") return;
   const n = variants.length;
 
   for (let i = 0; i < n; i++) {
-    if (placements[i]) continue;
+    if (placements[i] || skip?.[i]) continue; // placed, or already complete from a prior call
     let found = null;
 
     for (const v of variants[i]) {
       if (v.span > 1 && placements.slice(i, i + v.span).some(Boolean)) continue;
+      if (skip && skip.slice(i, i + v.span).some(Boolean)) continue;
       for (let j = 0; j + v.tokens.length <= utt.length; j++) {
         if (used.slice(j, j + v.tokens.length).some(Boolean)) continue;
         const label = matchSpan(v.tokens, utt, j, config.matchers, ctx);
@@ -836,7 +891,7 @@ function placeOutOfOrder(variants, utt, placements, used, config, ctx) {
 /* #7: Rich result + scoring policy                                    */
 /* ------------------------------------------------------------------ */
 
-function buildResult(targetWords, utt, placements, used, config) {
+function buildResult(targetWords, utt, placements, used, config, prior) {
   const words = targetWords.map((word, index) => {
     const p = placements[index];
     if (!p) {
@@ -852,6 +907,23 @@ function buildResult(targetWords, utt, placements, used, config) {
       utteranceIndex: p.start,
     };
   });
+
+  // Progress carried over from a prior call is never lost.
+  if (prior) {
+    const { completeAt } = config.alignment;
+    words.forEach((w, i) => {
+      if (prior[i] > w.score + 1e-12) {
+        Object.assign(w, {
+          score: prior[i],
+          matchType: "carried",
+          matchedAs: null,
+          inOrder: prior[i] >= completeAt,
+          utteranceIndex: null,
+          carried: true,
+        });
+      }
+    });
+  }
 
   const extraneous = utt
     .map((token, index) => ({ token, index }))
@@ -871,8 +943,305 @@ function buildResult(targetWords, utt, placements, used, config) {
   return { words, extraneous, completion, accuracy };
 }
 
+/** Accepts a previous result or a plain score array; returns scores or null. */
+function readPrior(prior, n) {
+  if (!prior) return null;
+  const scores = Array.isArray(prior) ? prior : prior.words?.map((w) => w.score);
+  if (!scores || scores.length !== n) {
+    throw new Error("prior must be a previous result (or score array) for the same target");
+  }
+  return scores;
+}
+
 /** Backward-compatible [1, 1, 0.5] array. */
 export const toScoreArray = (result) => result.words.map((w) => w.score);
+
+/* ------------------------------------------------------------------ */
+/* Vocabulary list + sentence frame matching                           */
+/* ------------------------------------------------------------------ */
+
+const MAX_PHRASE_VARIANTS = 64;
+const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+const round4 = (x) => Math.round(x * 1e4) / 1e4;
+
+/**
+ * Acceptable utterance forms of a vocab entry (a word, hyphenated compound or
+ * short phrase). Each variant = { tokens, type }. Unlike variantsFor (one target
+ * word), this applies homophones/contractions per TOKEN inside a phrase, so
+ * "two eyes" accepts "too eyes".
+ */
+function phraseVariants(entry, config, L) {
+  const tokens = normalizeUtterance([entry]);
+  if (!tokens.length) return [];
+  const key = normalizeWord(entry);
+  const override = L.overrides[key] ?? {};
+  const eq = { ...config.equivalence, ...(override.equivalence ?? {}) };
+
+  const out = [];
+  const seen = new Set();
+  const add = (toks, type) => {
+    const k = toks.join(" ");
+    if (toks.length && !seen.has(k)) {
+      seen.add(k);
+      out.push({ tokens: toks, type });
+    }
+  };
+
+  // Per-token alternatives (each alternative is a token sequence), cross-multiplied.
+  const alternatives = tokens.map((t) => {
+    const alts = [[t]];
+    if (eq.homophones)
+      for (const h of L.homophoneOf[t] ?? []) alts.push(h.split(/[\s-]+/).filter(Boolean));
+    if (eq.contractions) for (const e of L.forward[t] ?? []) alts.push(e);
+    return alts;
+  });
+  let combos = [[]];
+  for (const alts of alternatives) {
+    const next = [];
+    for (const c of combos) {
+      for (const a of alts) {
+        if (next.length < MAX_PHRASE_VARIANTS) next.push([...c, ...a]);
+      }
+    }
+    combos = next;
+  }
+  combos.forEach((c, i) => add(c, i === 0 ? "exact" : "variant"));
+
+  // "a mouth" <-> "amouth"
+  if (eq.compounds && tokens.length > 1) add([tokens.join("")], "compound");
+
+  // ["i","am"] inside a phrase <-> "i'm"
+  if (eq.contractions) {
+    const merged = [];
+    let changed = false;
+    for (let p = 0; p < tokens.length; ) {
+      let hit = null;
+      for (let len = 3; len >= 2 && !hit; len--) {
+        if (p + len <= tokens.length) {
+          const c = L.reverse[tokens.slice(p, p + len).join(" ")];
+          if (c) hit = { word: c[0], len };
+        }
+      }
+      if (hit) {
+        merged.push(hit.word);
+        p += hit.len;
+        changed = true;
+      } else merged.push(tokens[p++]);
+    }
+    if (changed) add(merged, "contraction");
+  }
+
+  if (eq.mercy) {
+    for (const m of [...(L.mercyOf[key] ?? []), ...(override.mercy ?? [])])
+      add(normalizeUtterance([m]), "mercy");
+  }
+  return out;
+}
+
+function makeListSentMatcher({ config, L, ctx, compare }) {
+  const cfg = config.listSentence;
+
+  /**
+   * matchListSent(vocab, utterance, sentence?, limit?)
+   *   vocab:     array of unique words/compounds/phrases
+   *   utterance: string (or array of strings) from SpeechRecognition
+   *   sentence:  { sent: "He made _ out of _.", blanks: [[...], [...]] }
+   *              blanks may be one flat array (same candidates for every blank)
+   *   limit:     max vocabulary words credited, taken chronologically
+   */
+  return function matchListSent(vocab, utterance, sentence = null, limit = null) {
+    if (!Array.isArray(vocab)) throw new TypeError("vocab must be an array of strings");
+    const utterArr = Array.isArray(utterance) ? utterance : [String(utterance ?? "")];
+    const utt = normalizeUtterance(utterArr);
+    const entries = vocab
+      .map((entry) => ({
+        entry,
+        tokens: normalizeUtterance([entry]),
+        variants: phraseVariants(entry, config, L),
+      }))
+      .filter((e) => e.variants.length);
+
+    const findSpan = (variants, from, to) => {
+      for (let j = from; j < to; j++) {
+        for (const v of variants) {
+          if (j + v.tokens.length <= to && matchSpan(v.tokens, utt, j, config.matchers, ctx)) {
+            return { start: j, len: v.tokens.length };
+          }
+        }
+      }
+      return null;
+    };
+
+    /* 1. Vocabulary words, scanned chronologically. Each entry counts once;
+          at each position the longest matching entry wins. */
+    const found = [];
+    const usedEntries = new Set();
+    for (let j = 0; j < utt.length; ) {
+      let best = null;
+      for (const e of entries) {
+        if (usedEntries.has(e.entry)) continue;
+        for (const v of e.variants) {
+          const label = matchSpan(v.tokens, utt, j, config.matchers, ctx);
+          if (label && (!best || v.tokens.length > best.len)) {
+            best = { word: e.entry, start: j, len: v.tokens.length, matchType: label === "exact" ? v.type : label };
+          }
+        }
+      }
+      if (best) {
+        found.push(best);
+        usedEntries.add(best.word);
+        j += best.len;
+      } else j++;
+    }
+
+    const cap = limit == null ? Infinity : Math.max(0, Math.floor(Number(limit)));
+    const counted = found.slice(0, cap);
+    const countedWords = new Set(counted.map((f) => f.word));
+    const baseScore = counted.length * cfg.perWord;
+
+    const matches = found.map((f, order) => ({
+      word: f.word,
+      matchedAs: utt.slice(f.start, f.start + f.len).join(" "),
+      matchType: f.matchType,
+      start: f.start,
+      end: f.start + f.len,
+      counted: order < cap,
+      points: order < cap ? cfg.perWord : 0,
+    }));
+
+    const result = {
+      uttered: counted.map((f) => f.word),
+      sent: null,
+      base_score: baseScore,
+      sent_mult: 1,
+      final_score: baseScore,
+      // Everything below is additive detail; consumers can ignore it.
+      details: {
+        schema: 1,
+        matches,
+        limit: { value: limit ?? null, reached: found.length > cap },
+        sentence: null,
+      },
+    };
+    if (!sentence?.sent) return result;
+
+    /* 2. Sentence frame: locate the fixed words, then judge each blank by
+          what was said in the gap between its neighboring fixed words. */
+    const segments = String(sentence.sent).split(new RegExp(cfg.blankPattern, "g"));
+    const blankCount = segments.length - 1;
+    const frameWords = [];
+    const before = []; // before[b] = number of fixed words preceding blank b
+    segments.forEach((seg, si) => {
+      for (const w of seg.split(/\s+/)) if (normalizeWord(w)) frameWords.push(w);
+      if (si < blankCount) before.push(frameWords.length);
+    });
+
+    const raw = Array.isArray(sentence.blanks) ? sentence.blanks : [];
+    const nested = raw.some(Array.isArray);
+    const candidatesFor = (b) => {
+      const list = nested ? raw[b] ?? [] : raw; // flat array = same list for every blank
+      return (Array.isArray(list) ? list : [list]).map(String);
+    };
+
+    const frame = frameWords.length ? compare(frameWords, utterArr) : null;
+    const text = frame ? frame.completion : 1;
+    const anchors = frame
+      ? frame.words.map((w) =>
+          w.inOrder === true
+            ? { start: w.utteranceIndex, end: w.utteranceIndex + w.matchedAs.split(" ").length }
+            : null
+        )
+      : [];
+
+    // A candidate splits into "units": vocab entries where possible (so
+    // "stinky cheese" = ["stinky", "cheese"]), otherwise single tokens.
+    const byLength = [...entries].sort((a, b) => b.tokens.length - a.tokens.length);
+    const unitCache = new Map();
+    const unitsOf = (candidate) => {
+      if (!unitCache.has(candidate)) {
+        const toks = normalizeUtterance([candidate]);
+        const units = [];
+        for (let p = 0; p < toks.length; ) {
+          const hit = byLength.find(
+            (e) => p + e.tokens.length <= toks.length && e.tokens.every((t, k) => toks[p + k] === t)
+          );
+          if (hit) {
+            units.push({ vocab: hit.entry, variants: hit.variants });
+            p += hit.tokens.length;
+          } else {
+            units.push({ vocab: null, variants: phraseVariants(toks[p], config, L) });
+            p++;
+          }
+        }
+        unitCache.set(candidate, units);
+      }
+      return unitCache.get(candidate);
+    };
+
+    const gapCursor = new Map(); // consecutive blanks share a gap; later ones start after earlier ones
+    const blanks = [];
+    for (let b = 0; b < blankCount; b++) {
+      let lo = 0;
+      let hi = utt.length;
+      for (let k = before[b] - 1; k >= 0; k--) if (anchors[k]) { lo = anchors[k].end; break; }
+      for (let k = before[b]; k < anchors.length; k++) if (anchors[k]) { hi = anchors[k].start; break; }
+      lo = Math.max(lo, gapCursor.get(before[b]) ?? 0);
+
+      const candidates = candidatesFor(b);
+      let best = { score: 0, candidate: null, matched: 0, total: 0, end: lo };
+      for (const candidate of candidates) {
+        const units = unitsOf(candidate);
+        let p = lo;
+        let matched = 0;
+        for (const u of units) {
+          if (u.vocab && !countedWords.has(u.vocab)) continue; // not credited (absent or over the limit)
+          const hit = findSpan(u.variants, p, hi);
+          if (hit) {
+            matched++;
+            p = hit.start + hit.len;
+          }
+        }
+        const fraction = units.length ? matched / units.length : 0;
+        if (fraction > best.score) best = { score: fraction, candidate, matched, total: units.length, end: p };
+      }
+      if (!cfg.partialBlankCredit && best.score < 1) best.score = 0;
+      if (best.candidate) gapCursor.set(before[b], best.end);
+
+      // How well were the fixed words on either side of this blank said?
+      const sideScores = [before[b] - 1, before[b]]
+        .filter((k) => frame && k >= 0 && k < frame.words.length)
+        .map((k) => frame.words[k].score);
+      const anchor = cfg.requireFrame && sideScores.length ? mean(sideScores) : 1;
+
+      blanks.push({
+        index: b,
+        score: round4(best.score * anchor),
+        fill: best.score,   // how completely the blank itself was filled
+        anchor,             // how well its neighboring sentence words were said
+        bestCandidate: best.candidate,
+        units: { matched: best.matched, total: best.total },
+        heard: utt.slice(lo, Math.max(lo, hi)).join(" "),
+        expected: candidates,
+      });
+    }
+
+    const context = blanks.map((x) => x.score);
+    const contextMean = blankCount ? mean(context) : text;
+    const wsum = cfg.weights.text + cfg.weights.context;
+    const factor = wsum ? (cfg.weights.text * text + cfg.weights.context * contextMean) / wsum : 0;
+    const sentMult = round4(1 + (cfg.maxMultiplier - 1) * factor);
+
+    result.sent = { text: round4(text), context };
+    result.sent_mult = sentMult;
+    result.final_score = Math.round(baseScore * sentMult);
+    result.details.sentence = {
+      frame: frame ? frame.words.map(({ word, score, matchType }) => ({ word, score, matchType })) : [],
+      blanks,
+      factor: round4(factor),
+    };
+    return result;
+  };
+}
 
 /* ------------------------------------------------------------------ */
 /* Dictionary loading                                                  */
@@ -971,13 +1340,57 @@ export function createComparerSync(...layers) {
     };
   }
 
-  function compare(target, utteranceWords) {
+  /**
+   * compare(target, utterance, { prior })
+   * `prior` (optional) is a previous result for the same target. Use it when
+   * scoring speech in segments: words already complete are not re-credited by
+   * repeated words in the new segment, and earlier progress is kept.
+   */
+  function compare(target, utteranceWords, options = {}) {
     const prepared = Array.isArray(target) ? prepare(target) : target;
+    const n = prepared.variants.length;
     const utt = normalizeUtterance(utteranceWords);
-    const { placements, used } = alignInOrder(prepared.variants, utt, config.matchers, ctx);
-    placeOutOfOrder(prepared.variants, utt, placements, used, config, ctx);
-    return buildResult(prepared.original, utt, placements, used, config);
+    const prior = readPrior(options.prior, n);
+    const { retread, retreadWeight, completeAt, contiguityBonus } = config.alignment;
+
+    const completed = prior ? prior.map((sc) => sc >= completeAt) : null;
+    const weights = prepared.variants.map((_, i) =>
+      completed?.[i] && retread !== "allow" ? (retread === "exclude" ? 0 : retreadWeight) : 1
+    );
+    const blocked = completed && retread === "exclude" ? completed : null;
+    const skip = completed && retread !== "allow" ? completed : null;
+    const adj = contiguityBonus ? 0.5 / (n + utt.length + 2) : 0;
+
+    const { placements, used } = alignInOrder(prepared.variants, utt, config.matchers, ctx, {
+      weights,
+      blocked,
+      adj,
+    });
+    placeOutOfOrder(prepared.variants, utt, placements, used, config, ctx, skip);
+    return buildResult(prepared.original, utt, placements, used, config, prior);
   }
 
-  return { config, prepare, compare };
+  const matchListSent = makeListSentMatcher({ config, L, ctx, compare });
+  return { config, prepare, compare, matchListSent };
+}
+
+let defaultComparer = null; // shared by matchUtteranceListSent calls without custom config
+
+/**
+ * matchUtteranceListSent(vocab, utterance, sentence?, limit?, config?)
+ * Async because the default dictionaries are fetched (once, then cached).
+ * For repeated calls with a custom config, create a comparer once instead:
+ *   const cmp = await createComparer(config);  cmp.matchListSent(...)
+ */
+export async function matchUtteranceListSent(vocab, utterance, sentence = null, limit = null, config = null) {
+  let cmp;
+  if (config) cmp = await createComparer(config);
+  else {
+    defaultComparer ??= createComparer().catch((err) => {
+      defaultComparer = null; // don't cache a failed load
+      throw err;
+    });
+    cmp = await defaultComparer;
+  }
+  return cmp.matchListSent(vocab, utterance, sentence, limit);
 }
