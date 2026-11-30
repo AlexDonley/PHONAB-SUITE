@@ -77,7 +77,9 @@ loadTextOptions()
 const jsonDataPath = "../../data/gloss_json/"
 
 const urlData = urlQuerToDict()
-if (urlData.gl == 'demo') {
+
+// Set demonstration gloss here
+if (urlData && urlData.gl && urlData.gl == 'demo') {
     getSentenceJSON("sick1")
 }
 

@@ -335,7 +335,7 @@ function setSuggestedSentence(n) {
 
     const sentWrap = document.createElement('div')
     sentWrap.classList.add('sentence-center')
-    sentWrap.innerText = suggestedSentences[n] + "..."
+    sentWrap.innerText = suggestedSentences[n]
 
     suggestBox.innerHTML = ''
     suggestBox.append(sentWrap)
@@ -506,7 +506,7 @@ async function loadJSON(filename){
         }
         let data = await response.json();
         processWordlist(data)
-        console.log("Data:", data);
+        // console.log("Data:", data);
     } catch (error) {
         console.error("Error:", error);
     }

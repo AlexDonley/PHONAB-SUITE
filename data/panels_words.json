@@ -8,7 +8,7 @@
             "Halloween", "costume", "excited", "trick or treat"
                 ],
         "sentences": [
-            "You can be a"
+            "You can be a _"
         ]
     },
     {
@@ -19,7 +19,7 @@
             "Santa Claus", "pretty", "spend time", "decorate"
                 ],
         "sentences": [
-            "is so much fun"
+            "_ so much fun"
         ]
     },
     {
@@ -31,7 +31,7 @@
             "Merry Christmas"
                 ],
         "sentences": [
-            "We like"
+            "We like _"
         ]
     },
     {
@@ -42,7 +42,7 @@
             "museum", "zoo", "toy", "kids"
         ],
         "sentences": [
-            "I", "you", "we"
+            "I _", "you _", "we _"
         ]
     },    
     {
@@ -53,7 +53,7 @@
             "never", "thought", "enjoy", "time off"                
         ],
         "sentences": [
-            "I", "you", "we"
+            "I _", "you _", "we _"
         ]
     },
     {
@@ -64,7 +64,7 @@
             "dumplings", "wrapped", "leaves"              
         ],
         "sentences": [
-            "The next word is"
+            "The next word is _"
         ]
     },
         {
@@ -75,7 +75,7 @@
             "honor", "interesting", "river"               
         ],
         "sentences": [
-            "The next word is"
+            "The next word is _"
         ]
     },
     {
@@ -87,7 +87,7 @@
             "chicken pox", "an ear infection", "a virus", "covid-19"
                 ],
         "sentences": [
-            "I have", "Do you have", "Does she have", "Does he have"
+            "I have _", "Do you have _", "Does she have _", "Does he have _"
         ]
     },
     {
@@ -97,7 +97,7 @@
             "deer", "lion", "goat", "snake"
                 ],
         "sentences": [
-            "There's a", "I see a"
+            "There's a _", "I see a _"
         ]
     },
     {
@@ -107,7 +107,7 @@
             "heart", "diamond", "octagon", "hexagon"
                 ],
         "sentences": [
-            "There's a", "I see a"
+            "There's a _", "I see a _"
         ]
     },
     {
@@ -117,7 +117,7 @@
             "purple", "pink", "black", "white"
                 ],
         "sentences": [
-            "There's a", "I see a"
+            "There's a _", "I see a _"
         ]
     },
     {
@@ -127,7 +127,7 @@
             "snake", "monkey", "frog", "puppy"
                 ],
         "sentences": [
-            "So they sent me a"
+            "So they sent me a _"
         ]
     },
     {
@@ -136,7 +136,7 @@
             "big", "tall", "fierce", "grumpy", "scary", "naughty", "jumpy", "perfect"
                 ],
         "sentences": [
-            "He was too", "She was too", "You're too"
+            "He was too _", "She was too _", "You're too _"
         ]
     },
     {
@@ -147,7 +147,7 @@
             "frog", "sheep", "goldfish"
                 ],
         "sentences": [
-            "I see a", "looking at me"
+            "I see a _", "_ looking at me"
         ]
     },
     {
@@ -158,7 +158,7 @@
             "leopard", "peacock", "walrus"
                 ],
         "sentences": [
-            "I hear a", "in my ear"
+            "I hear a _"
         ]
     },
     {
@@ -169,7 +169,7 @@
             "snarling", "yelping", "bellowing"
                 ],
         "sentences": [
-            "I hear a", "in my ear"
+            "_ in my ear"
         ]
     },
     {
@@ -179,7 +179,7 @@
             "bing", "sing", "ping", "wing"
                 ],
         "sentences": [
-            "I hear a", "in my ear"
+            "I hear a _", "_ in my ear"
         ]
     },
     {
@@ -189,7 +189,7 @@
             "owl", "cowl", "growl", "prowl"
                 ],
         "sentences": [
-            "I hear a", "in my ear"
+            "I hear a _"
         ]
     },    
     {
@@ -199,7 +199,7 @@
             "scar", "roar", "soar", "Carl"
                 ],
         "sentences": [
-            "I hear a", "in my ear"
+            "I hear a _"
         ]
     },    
     {
@@ -210,7 +210,7 @@
             "yelp", "help", "kelp"
                 ],
         "sentences": [
-            "I hear a", "in my ear"
+            "_ in my ear"
         ]
     },        
     {
@@ -220,7 +220,7 @@
             "Australia", "Canada", "New Zealand"
                 ],
         "sentences": [
-            "has many English speakers"
+            "_ has many English speakers"
         ]
     },
     {
@@ -231,7 +231,7 @@
             "Singapore", "Sweden"
                 ],
         "sentences": [
-            "has many English speakers"
+            "_ has many English speakers"
         ]
     },
     {
@@ -241,7 +241,7 @@
             "farmer", "baker", "toy maker"
                 ],
         "sentences": [
-            "He's a", "She's a", "They're"
+            "He's a _", "She's a _", "They're _s"
         ]
     },
     {
@@ -251,7 +251,7 @@
             "pilot", "dentist", "nurse"
                 ],
         "sentences": [
-            "Is he a", "Is she a", "Are they"
+            "Is he a _?", "Is she a _?", "Are they _s?"
         ]
     },
     {
@@ -261,7 +261,7 @@
             "brave", "cowardly", "hard-working", "lazy"
                 ],
         "sentences": [
-            "He's", "She's", "They're"
+            "He's _", "She's _", "They're _"
         ]
     },
     {
@@ -271,7 +271,7 @@
             "broom", "trash can", "sponge"
                 ],
         "sentences": [
-            "I need a", "He needs a", "She needs a"
+            "I need a _", "He needs a _", "She needs a _"
         ]
     },
     {
@@ -281,7 +281,7 @@
             "in front of", "between"
                 ],
         "sentences": [
-            "Is the", "Are the"
+            "Is the _ _ _?", "Are the _s _ _?"
         ]
     },
     {
@@ -291,7 +291,7 @@
             "empty the trash", "wash the dishes", "water the plants"
                 ],
         "sentences": [
-            "Can you"
+            "Can you _?"
         ]
     },
     {
@@ -303,7 +303,7 @@
             "flash drives", "webcam", "speakers"
                 ],
         "sentences": [
-            "There is a", "There are"
+            "There is a _", "There are _"
         ]
     },
     {
@@ -313,7 +313,7 @@
             "ruler", "colored pencil", "marker"
                 ],
         "sentences": [
-            "Is there a", "Are there"
+            "Is there a _", "Are there _s"
         ]
     },
     {
@@ -323,7 +323,7 @@
             "rainy", "foggy", "snowy"
                 ],
         "sentences": [
-            "It's", "How's the weather? It's"
+            "It's _", "How's the weather? It's _"
         ]
     },
     {
@@ -333,7 +333,7 @@
             "cheap", "new", "cheap"
                 ],
         "sentences": [
-            "Is this", "Is that", "Are these", "Are those"
+            "Is this _", "Is that _", "Are these _", "Are those _"
         ]
     },
     {
@@ -343,7 +343,7 @@
             "60", "70", "80", "90"
                 ],
         "sentences": [
-            "plus", "minus", "equals"
+            "_ plus _", "_ minus _", "_ equals _"
         ]
     },
     {
@@ -352,7 +352,7 @@
             "one dollar", "ten dollars", "one hundred dollars"
                 ],
         "sentences": [
-            "It's", "They're"
+            "It's _", "They're _"
         ]
     },
     {
@@ -362,7 +362,7 @@
             "thinking", "eating", "sleeping"
                 ],
         "sentences": [
-            "I'm", "He's", "She's", "They're"
+            "I'm _", "He's _", "She's _", "They're _"
         ]
     },
     {
@@ -372,7 +372,7 @@
             "playing a video game", "playing a board game", "studying for an exam"
                 ],
         "sentences": [
-            "Are you", "Is he", "Is she", "Are they"
+            "Are you _?", "Is he _?", "Is she _?", "Are they _?"
         ]
     },
     {
@@ -382,7 +382,7 @@
             "kitchen", "bathroom", "balcony"
                 ],
         "sentences": [
-            "This is the", "We're in the"
+            "This is the _", "We're in the _"
         ]
     },
     {
@@ -396,7 +396,7 @@
             "in-line skates"
                 ],
         "sentences": [
-            "I have", "He has", "She has", "They have"
+            "I have _", "He has _", "She has _", "They have _"
         ]
     },
     {
@@ -410,23 +410,17 @@
             "building blocks"
                 ],
         "sentences": [
-            "Do you have", "Does he have", "Does she have"
+            "Do you have _?", "Does he have _?", "Does she have _?"
         ]
     },
     {
         "title": "Hip Hip Hooray 2 - U6L3",
         "words": [
-            "dress",
-            "skirt",
-            "jacket",
-            "shirt",
-            "pants",
-            "shorts",
-            "shoes",
-            "slippers"
+            "dress", "skirt", "jacket", "shirt",
+            "pants", "shorts", "shoes", "slippers"
                 ],
         "sentences": [
-            "I'm wearing", "He's wearing", "She's wearing", "They're wearing"
+            "I'm wearing _", "He's wearing _", "She's wearing _", "They're wearing _"
         ]
     },
     {
@@ -440,7 +434,7 @@
             "our"
                 ],
         "sentences": [
-            "It's", "They're"
+            "It's _", "They're _"
         ]
     },
     {
@@ -457,35 +451,28 @@
             "foot"
                 ],
         "sentences": [
-            "My", "hurts"
+            "My _ hurts", "His _ hurts", "Her _ hurts"
         ]
     },
     {
         "title": "Hip Hip Hooray 2 - U7L3",
         "words": [
-            "a cold",
-            "a headache",
-            "a toothache",
-            "a stomachache",
-            "a sore throat",
-            "a nosebleed"
+            "a cold", "a headache", "a toothache",
+            "a stomachache", "a sore throat", "a nosebleed"
                 ],
         "sentences": [
-            "I have", "She has", "He has"
+            "I have _", "She has", "He has"
         ]
     },
     {
         "title": "Hip Hip Hooray 2 - U8L1",
         "words": [
-            "Help!",
-            "Stop!",
-            "Watch out!",
-            "Don't push!",
-            "Don't touch that!",
-            "Don't cut in line!"
+            "Help!", "Stop!",
+            "Watch out!", "Don't push!",
+            "Don't touch that!", "Don't cut in line!"
                 ],
         "sentences": [
-            "n/a"
+            "_"
         ]
     },
     {
@@ -501,7 +488,7 @@
             "PE class"
                 ],
         "sentences": [
-            "I'm going to", "He's going to", "She's going to", "They're going to"
+            "I'm going to _", "He's going to _", "She's going to _", "They're going to _"
         ]
     },
     {
@@ -515,7 +502,7 @@
             "volleyball game"
                 ],
         "sentences": [
-            "Are you going to", "Is he going to", "Is she going to", "Are they going to"
+            "Are you going to _?", "Is he going to _?", "Is she going to _?", "Are they going to _?"
         ]
     },
     {
@@ -533,7 +520,7 @@
             "hat"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -549,7 +536,7 @@
             "wet"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -565,7 +552,7 @@
             "hit"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -583,7 +570,7 @@
             "fox"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -599,7 +586,7 @@
             "cut"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -617,7 +604,7 @@
             "wave"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -630,7 +617,7 @@
             "these"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -648,7 +635,7 @@
             "kite"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -664,7 +651,7 @@
             "vote"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -677,7 +664,7 @@
             "cute"
                 ],
         "sentences": [
-            "The word is"
+            "The word is _"
         ]
     },
     {
@@ -690,7 +677,7 @@
             "thirsty"
                 ],
         "sentences": [
-            "Are you", "Is he", "Is she"
+            "Are you _?", "Is he _?", "Is she _?"
         ]
     },
     {
@@ -704,7 +691,7 @@
             "a yo-yo"
                 ],
         "sentences": [
-            "It's a"
+            "It's a _"
         ]
     },
     {
@@ -718,7 +705,7 @@
             "yellow"
                 ],
         "sentences": [
-            "It's"
+            "It's _"
         ]
     },
     {
@@ -746,7 +733,7 @@
             "hair"
                 ],
         "sentences": [
-            "Big Green Monster has"            
+            "Big Green Monster has a _ _ _"            
         ]
     },
     {
@@ -761,7 +748,7 @@
             "little"
                 ],
         "sentences": [
-            "Big Green Monster has"            
+            "Big Green Monster has a _ _ _"            
         ]
     },
     {
@@ -775,7 +762,7 @@
             "white"
                 ],
         "sentences": [
-            "Big Green Monster has"            
+            "Big Green Monster has a _ _ _"            
         ]
     },
     {
