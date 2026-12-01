@@ -146,18 +146,17 @@ body {
 }
 
 .word {
-    width: 50%;
     pointer-events: none
 }
 
-.english {
+.left-hand {
     text-align: right;
-    margin-right: 8px;
+    width: 100%;
 }
 
-.chinese {
+.right-hand {
     text-align: left;
-    margin-left: 8px;
+    width: 100%;
 }
 
 .header {
@@ -173,23 +172,30 @@ body {
     display: flex;
 }
 
-.entries{
+.gloss-entries{
     font-size: 40pt;
     user-select: none;
     overflow-y: auto;
     -ms-overflow-style: none;
     scrollbar-width: none;
 }
-.entries::-webkit-scrollbar {
+.gloss-entries::-webkit-scrollbar {
     display: none;
 }
 
 .entry {
-    display: flex;
-    gap: 15px;
+    display: grid;
+    grid-template-columns: 1fr 50px 50px 1fr;
     border-bottom: 1px solid;
     transition: font-size 0.5s, color 0.5s;
     position: relative;
+}
+.entry > button {
+    margin: 2px;
+    border: none;
+    background: rgb(255, 255, 255, 0);
+    border-radius: 5px;
+    color: rgb(66, 66, 66);
 }
 
 .color {
@@ -299,7 +305,7 @@ body {
     padding: 10px
 }
 
-.grid-column {
+/* .grid-column {
     width: 80vw;
     transform: translateX(calc(max(10vw, 150px) + 30px));
     display: grid;
@@ -320,7 +326,7 @@ body {
 .grid3 {
     grid-column-start: 5;
     grid-column-end: 5;
-}
+} */
 
 .user-input {
     font-size: 18pt;
@@ -328,8 +334,6 @@ body {
     height: 30px;
     font-family: century gothic
 }
-
-
 
 .side-bar-button {
     height: 10vh;

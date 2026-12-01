@@ -5,7 +5,8 @@ import {
 } from '../../js_modules/speech-rec.js';
 import { urlConfigs, writeConfigValues } from '../../js_modules/url-query.js';
 import { genWPStrToArr, checkArrOverlap } from '../../js_modules/word-process.js';
-import { mapKeysToFunctions } from '../../js_modules/controls.js'
+import { mapKeysToFunctions } from '../../js_modules/controls.js';
+import { createComparer } from '../../js_modules/word-process.js';
 
 const gameBoard     = document.querySelector('#gameBoard');
 const speechLog     = document.querySelector('#speechLog');
@@ -30,148 +31,148 @@ const listenToggle = (value = !listenBool) => {
 };
 
 function recOn() {
-    micIcon.innerText = "radio_button_checked"
-    micButton.classList.add('on')
-    startRecLoop(1, 1, 0, targetLang)
+    micIcon.innerText = "radio_button_checked";
+    micButton.classList.add('on');
+    startRecLoop(1, 1, 0, targetLang);
 }
 
 function recOff() {
-    micIcon.innerText = "radio_button_unchecked"
-    micButton.classList.remove('on')
-    stopRecLoop()
+    micIcon.innerText = "radio_button_unchecked";
+    micButton.classList.remove('on');
+    stopRecLoop();
 }
 
-goBtn.addEventListener('click', startRound)
+goBtn.addEventListener('click', startRound);
 micButton.addEventListener('click', () => {
-    listenToggle()
+    listenToggle();
 })
-suggestBox.addEventListener('click', nextSentence)
+suggestBox.addEventListener('click', nextSentence);
 
-const smallWin = new Audio("../../sfx/success.mp3")
-const bigWin = new Audio("../../sfx/copyability.mp3")
-const boardWin = new Audio("../../sfx/yo2.mp3")
+const smallWin = new Audio("../../sfx/success.mp3");
+const bigWin = new Audio("../../sfx/copyability.mp3");
+const boardWin = new Audio("../../sfx/yo2.mp3");
 
 let attemptCount = 0;
 let attemptLimit = 2;
 
-smallWin.volume = 0.45
-bigWin.volume = 0.45
-boardWin.volume = 0.4
+smallWin.volume = 0.45;
+bigWin.volume = 0.45;
+boardWin.volume = 0.4;
 
-let wordlist = []
-let boardQueue = []
-let noRepQueue = []
-let unspoken = []
+let wordlist = [];
+let boardQueue = [];
+let noRepQueue = [];
+let unspoken = [];
 
-let listIndeces = []
-let suggestedSentences = []
-let sentencePicker = 0
+let listIndeces = [];
+let suggestedSentences = [];
+let sentencePicker = 0;
 
-const teamColors = ['red', 'blue', 'yellow', 'green']
-let teamSquares = []
-let scoreArr = [0, 0, 0, 0]
+const teamColors = ['red', 'blue', 'yellow', 'green'];
+let teamSquares = [];
+let scoreArr = [0, 0, 0, 0];
 
-let teamCount = 2
-let turn = 1
+let teamCount = 2;
+let turn = 1;
 
-let boardWidth  = 4
-let boardHeight = 4
-let totalTiles
+let boardWidth = 4;
+let boardHeight = 4;
+let totalTiles = 0;
 
-let listenBool = false
+let listenBool = false;
 
-let fullWordlist
+let fullWordlist;
 
 function populateGameBoard(arr) {
-    const spacing = "1fr "
+    const spacing = "1fr ";
     
-    gameBoard.innerHTML = ''
-    boardQueue = []
-    noRepQueue = []
+    gameBoard.innerHTML = '';
+    boardQueue = [];
+    noRepQueue = [];
 
     arr.forEach(word => {
-        unspoken.push(word.toLowerCase())
+        unspoken.push(word.toLowerCase());
     })
-    teamSquares = []
+    teamSquares = [];
     
-    gameBoard.style.gridTemplateRows = spacing.repeat(boardHeight)
-    gameBoard.style.gridTemplateColumns = spacing.repeat(boardWidth)
+    gameBoard.style.gridTemplateRows = spacing.repeat(boardHeight);
+    gameBoard.style.gridTemplateColumns = spacing.repeat(boardWidth);
 
-    totalTiles = boardWidth * boardHeight
+    totalTiles = boardWidth * boardHeight;
 
-    const iterations = Math.ceil(totalTiles / arr.length)
+    const iterations = Math.ceil(totalTiles / arr.length);
 
     for (let n = 0; n < iterations; n++) {
-        const shuffledArr = shuffle(arr)
+        const shuffledArr = shuffle(arr);
 
         if (n === 0) {
-            noRepQueue = shuffledArr.slice(0, totalTiles)
+            noRepQueue = shuffledArr.slice(0, totalTiles);
         }
 
-        boardQueue = boardQueue.concat(shuffledArr)
+        boardQueue = boardQueue.concat(shuffledArr);
     }
 
     for (let n = 0; n < totalTiles; n++) {
         
-        const newWord = document.createElement('div')
-        newWord.classList += 'one-word shiny'
+        const newWord = document.createElement('div');
+        newWord.classList += 'one-word shiny';
 
-        const wordWrap = document.createElement('div')
-        wordWrap.innerText = boardQueue[n]
-        wordWrap.classList += 'word-wrap'
-        wordWrap.setAttribute('id', n + '_word')
-        newWord.append(wordWrap)
+        const wordWrap = document.createElement('div');
+        wordWrap.innerText = boardQueue[n];
+        wordWrap.classList += 'word-wrap';
+        wordWrap.setAttribute('id', n + '_word');
+        newWord.append(wordWrap);
 
-        gameBoard.append(newWord)
+        gameBoard.append(newWord);
 
-        teamSquares.push(null)
+        teamSquares.push(null);
     }
 }
 
 function populateWordOptions() {
        
-    userPickList.innerHTML = ''
+    userPickList.innerHTML = '';
 
     for (let i = 0; i < fullWordlist.length; i++) {
-        let newOption = document.createElement('option')
-        newOption.innerText = fullWordlist[i].title
-        newOption.value = i
+        let newOption = document.createElement('option');
+        newOption.innerText = fullWordlist[i].title;
+        newOption.value = i;
 
-        userPickList.append(newOption)
+        userPickList.append(newOption);
     }
 
-    userPickList.addEventListener("change", clickQueue())
+    userPickList.addEventListener("change", clickQueue());
 }
 
 function clickQueue() {
 
     return function executeOnEvent(e) {
         
-        var n = e.target.value
-        queueOption(n)
+        var n = e.target.value;
+        queueOption(n);
     }
 }
 
 function queueOption(n) {
     if (!listIndeces.includes(n)) {
-        listIndeces.push(n)
+        listIndeces.push(n);
         
-        const wrapDiv = document.createElement('div')
-        wrapDiv.classList.add('queue-item')
-        wrapDiv.id = n + "_queued"
+        const wrapDiv = document.createElement('div');
+        wrapDiv.classList.add('queue-item');
+        wrapDiv.id = n + "_queued";
         
-        const newDiv = document.createElement('div')
-        newDiv.innerText = fullWordlist[n].title
-        newDiv.value = n
+        const newDiv = document.createElement('div');
+        newDiv.innerText = fullWordlist[n].title;
+        newDiv.value = n;
     
-        const deleteBtn = document.createElement('button')
-        deleteBtn.id = "delete_" + n
-        deleteBtn.innerText = "X"
-        deleteBtn.addEventListener("click", dequeueOption())
+        const deleteBtn = document.createElement('button');
+        deleteBtn.id = "delete_" + n;
+        deleteBtn.innerText = "X";
+        deleteBtn.addEventListener("click", dequeueOption());
     
-        wrapDiv.append(newDiv)
-        wrapDiv.append(deleteBtn)
-        vocabQueue.append(wrapDiv)
+        wrapDiv.append(newDiv);
+        wrapDiv.append(deleteBtn);
+        vocabQueue.append(wrapDiv);
     }
 }
 
@@ -180,22 +181,21 @@ function dequeueOption() {
     return function executeOnEvent(e) {
         const n = e.target.id.substring(7);
 
-        const thisOption = document.getElementById(n + "_queued")
-        thisOption.remove()
+        const thisOption = document.getElementById(n + "_queued");
+        thisOption.remove();
     
         if (listIndeces.includes(String(n))) {
-            const thisIndex = listIndeces.indexOf(String(n))
+            const thisIndex = listIndeces.indexOf(String(n));
     
-            listIndeces.splice(thisIndex, 1)
-            console.log(thisIndex, listIndeces)
+            listIndeces.splice(thisIndex, 1);
+            console.log(thisIndex, listIndeces);
         }
     }
 }
 
 // Speech rec section
 
-import { createComparer, matchUtteranceListSent } from "../../js_modules/word-process.js";
-setLanguage('en')
+setLanguage('en');
 
 const cmp = await createComparer();
 
@@ -208,12 +208,12 @@ speechRec.addEventListener("result", (e) => {
 
     //const speaklist = text.split(' ')
 
-    speechNow.innerHTML = ""
-    speechNow.innerText = text
+    speechNow.innerHTML = "";
+    speechNow.innerText = text;
 
     if (e.results[0].isFinal) {
 
-        const logDiv = document.createElement('div')
+        const logDiv = document.createElement('div');
         logDiv.classList.add("one-log");
         logDiv.classList.add("text-" + teamColors[turn - 1]);
         logDiv.innerText = text;
@@ -230,7 +230,7 @@ speechRec.addEventListener("result", (e) => {
                 'sent': "He made _ out of _.",
                 'blanks': [["a mouth", "eyes", "a man"], ["bacon", "olives", "stinky cheese"]],
             }
-        )
+        );
         console.log(JSON.stringify(result, null, 2));
         checkBoard(text, turn);
 
@@ -245,10 +245,10 @@ speechRec.addEventListener("result", (e) => {
 function checkBoard(str, team){
     console.log('checking words');
     let multiplier = 1;
-    let markWord = null
+    let markWord = null;
 
     if (str.toLowerCase().includes(suggestedSentences[sentencePicker].toLowerCase())) {
-        multiplier = 2
+        multiplier = 2;
     }
 
     for (let i = 0; i < totalTiles; i++) {
@@ -263,33 +263,33 @@ function checkBoard(str, team){
             checkArrOverlap(thisTarg, thisUtter)
             && unspoken.includes(lowerTarg)
         ) {
-            gameBoard.childNodes[i].classList.add(teamColors[team - 1])
-            teamSquares[i] = team
+            gameBoard.childNodes[i].classList.add(teamColors[team - 1]);
+            teamSquares[i] = team;
             
             scoreArr[team - 1] += 100 * multiplier;
-            scoreKeep.children[team - 1].innerText = scoreArr[team - 1]
+            scoreKeep.children[team - 1].innerText = scoreArr[team - 1];
 
-            markWord = boardQueue[i]
+            markWord = boardQueue[i];
         }
     }
 
     const index = unspoken.indexOf(markWord);
-    console.log(index)
+    console.log(index);
     
     if (index >= 0) {
         unspoken.splice(index, 1);
     }
 
     if (markWord) {
-        nextSentence()
+        nextSentence();
     }
 
-    checkForLineup(teamSquares, boardWidth, boardHeight, Math.min(boardWidth, boardHeight), team, markWord)
+    checkForLineup(teamSquares, boardWidth, boardHeight, Math.min(boardWidth, boardHeight), team, markWord);
 }
 
 function nextTeam() {
 
-    attemptCount = 0
+    attemptCount = 0;
 
     if (turn < teamCount) {
         turn++;
@@ -313,37 +313,37 @@ function populateTeams(numOfTeams) {
 
     for (let n=0; n<numOfTeams; n++) {
         
-        let teamScoreBar = document.createElement('div')
-        teamScoreBar.innerText = scoreArr[n]
-        teamScoreBar.setAttribute('id', "team" + n + "score")
-        teamScoreBar.classList += teamColors[n] + " shiny"
+        let teamScoreBar = document.createElement('div');
+        teamScoreBar.innerText = scoreArr[n];
+        teamScoreBar.setAttribute('id', "team" + n + "score");
+        teamScoreBar.classList += teamColors[n] + " shiny";
 
-        scoreKeep.append(teamScoreBar)
+        scoreKeep.append(teamScoreBar);
     }
 }
 
 function nextSentence() {
     if (sentencePicker < suggestedSentences.length - 1) {
-        sentencePicker ++
+        sentencePicker ++;
     } else {
-        sentencePicker = 0
+        sentencePicker = 0;
     }
-    setSuggestedSentence(sentencePicker)
+    setSuggestedSentence(sentencePicker);
 }
 
 function setSuggestedSentence(n) {
 
-    const sentWrap = document.createElement('div')
-    sentWrap.classList.add('sentence-center')
-    sentWrap.innerText = suggestedSentences[n]
+    const sentWrap = document.createElement('div');
+    sentWrap.classList.add('sentence-center');
+    sentWrap.innerText = suggestedSentences[n];
 
-    suggestBox.innerHTML = ''
-    suggestBox.append(sentWrap)
+    suggestBox.innerHTML = '';
+    suggestBox.append(sentWrap);
 }
 
 function checkForLineup(arr, w, h, n, team, correctBool) {
     
-    let winningLines = []
+    let winningLines = [];
 
     // Check rows for a win
     for (let row = 0; row < h; row++) {
@@ -357,7 +357,7 @@ function checkForLineup(arr, w, h, n, team, correctBool) {
         }
         if (isRowWin) {
             for (let col = 0; col < w; col++) {
-                winningLines.push((row * w) + col)
+                winningLines.push((row * w) + col);
             }
         } 
     }
@@ -373,9 +373,9 @@ function checkForLineup(arr, w, h, n, team, correctBool) {
         }
         if (isColWin) {
             for (let row = 0; row < h; row += 1) {
-                console.log(col + (row * w))
+                // console.log(col + (row * w));
                 if (!winningLines.includes(col + (row * w))) {
-                    winningLines.push(col + (row * w))
+                    winningLines.push(col + (row * w));
                 }
             }
         }
@@ -390,10 +390,10 @@ function checkForLineup(arr, w, h, n, team, correctBool) {
         }
     }
     if (isDiag1Win) {
-        console.log('diagonal right')
+        // console.log('diagonal right');
         for (let col = 0; col < w; col++) {
             if (!winningLines.includes(col + (col*w))) {
-                winningLines.push(col + (col*w))
+                winningLines.push(col + (col*w));
             }
         }
     }
@@ -407,7 +407,7 @@ function checkForLineup(arr, w, h, n, team, correctBool) {
         }
     }
     if (isDiag2Win) {
-        console.log('diagonal left')
+        // console.log('diagonal left');
         for (let col = 0; col < w; col++) {
             if (!winningLines.includes(col + (w * (w - 1 - col)))) {
                 winningLines.push(col + (w * (w - 1 - col)))
@@ -416,34 +416,34 @@ function checkForLineup(arr, w, h, n, team, correctBool) {
     }; 
 
     if (winningLines.length > 0) {
-        scoreArr[team - 1] += 100 * winningLines.length
-        scoreKeep.children[team - 1].innerText = scoreArr[team - 1]
+        scoreArr[team - 1] += 100 * winningLines.length;
+        scoreKeep.children[team - 1].innerText = scoreArr[team - 1];
 
-        bigWin.play()
+        bigWin.play();
         
         if (unspoken.length > 0) {
-            renewSquares(winningLines)
+            renewSquares(winningLines);
         } else {
             // reset the board and arrays            
-            boardWin.play()
+            boardWin.play();
             
-            wordlist = [...fullWordlist[userPickList.value].words]
-            populateGameBoard(wordlist)
+            wordlist = [...fullWordlist[userPickList.value].words];
+            populateGameBoard(wordlist);
         }
     } else if (correctBool) {
-        smallWin.play()
+        smallWin.play();
     }
 
     if (!teamSquares.includes(null)) {
-        boardWin.play()
+        boardWin.play();
         
-        let fullArr = []
+        let fullArr = [];
 
         for (let i=0; i<teamSquares.length; i++) {
-            fullArr.push(i)
+            fullArr.push(i);
         }
 
-        renewSquares(fullArr)
+        renewSquares(fullArr);
     }
     
     // console.log(winningLines)
@@ -454,49 +454,49 @@ function checkForLineup(arr, w, h, n, team, correctBool) {
 function renewSquares(arr) {
     arr.forEach(value => {
         
-        const replacementWord = unspoken[Math.floor(Math.random() * unspoken.length)]
-        boardQueue[value] = replacementWord
+        const replacementWord = unspoken[Math.floor(Math.random() * unspoken.length)];
+        boardQueue[value] = replacementWord;
 
-        const tileText = document.getElementById(value + "_word")
-        tileText.innerText = replacementWord
+        const tileText = document.getElementById(value + "_word");
+        tileText.innerText = replacementWord;
 
         for (let i=0; i<teamCount; i++) {
-            tileText.parentElement.classList.remove(teamColors[i])
+            tileText.parentElement.classList.remove(teamColors[i]);
         }
 
-        teamSquares[value] = null
+        teamSquares[value] = null;
 
     })
 }
 
 function startRound() {
     if (listIndeces.length > 0) {
-        wordlist = []
-        suggestedSentences = []
+        wordlist = [];
+        suggestedSentences = [];
         
         listIndeces.forEach(index => {
-            wordlist = wordlist.concat(fullWordlist[index].words)
-            suggestedSentences = suggestedSentences.concat(fullWordlist[index].sentences)
+            wordlist = wordlist.concat(fullWordlist[index].words);
+            suggestedSentences = suggestedSentences.concat(fullWordlist[index].sentences);
         })
     
-        teamCount = userPickTeams.value
-        boardWidth = userPickGrid.value
-        boardHeight = userPickGrid.value
+        teamCount = userPickTeams.value;
+        boardWidth = userPickGrid.value;
+        boardHeight = userPickGrid.value;
     
-        console.log(teamCount, boardWidth, boardHeight)
+        console.log(teamCount, boardWidth, boardHeight);
     
-        populateGameBoard(wordlist)
+        populateGameBoard(wordlist);
     
-        populateTeams(teamCount)
-        nextTeam()
+        populateTeams(teamCount);
+        nextTeam();
     
-        setSuggestedSentence(0)
+        setSuggestedSentence(0);
     
-        optionsMenu.style.display = "none"
+        optionsMenu.style.display = "none";
     }
 }
 
-writeConfigValues(userPickTeams, userPickGrid)
+writeConfigValues(userPickTeams, userPickGrid);
 
 async function loadJSON(filename){
     try {
@@ -505,31 +505,33 @@ async function loadJSON(filename){
             throw new Error("Network response was not ok");
         }
         let data = await response.json();
-        processWordlist(data)
-        // console.log("Data:", data);
+        processWordlist(data);
+        
     } catch (error) {
         console.error("Error:", error);
     }
 }
 
 function processWordlist(data) {
-    fullWordlist = data
-    populateWordOptions()
+    
+    fullWordlist = data;
+    populateWordOptions();
+    
     if (urlConfigs) {
         if (urlConfigs.vocabs) {
             urlConfigs.vocabs.split('_').forEach(val => {
-                console.log(fullWordlist[val].title)
-                queueOption(val)
+                console.log(fullWordlist[val].title);
+                queueOption(val);
             })
         }
     
         if (urlConfigs.gonow == 'true') {
-            startRound()
+            startRound();
         }
     }
 }
 
-let phaseIdx = 0
+let phaseIdx = 0;
 let phaseQueue = [nextTeam, listenToggle];
 
 function nextPhase() {
@@ -546,6 +548,6 @@ function nextPhase() {
 
 mapKeysToFunctions({
     'ArrowDown': nextPhase
-})
+});
 
-loadJSON('panels_words')
+loadJSON('panels_words');

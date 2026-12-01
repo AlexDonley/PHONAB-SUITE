@@ -1,11 +1,11 @@
 import { 
-    constructPinRT
+    constructHorRT
 } from '../../js_modules/ruby-text.js'
 import { 
     charToPin, parseAndCaption
 } from '../../js_modules/universal-phonics.js'
 import { fillMaxFontSize } from '../../js_modules/resize-text.js'
-import { urlQuerToDict } from '../../js_modules/url-query.js'
+import { urlConfigs, urlQuerToDict } from '../../js_modules/url-query.js'
 
 const highLight         = document.querySelector('#highLight');
 const fullText          = document.querySelector('#fullText');
@@ -76,12 +76,16 @@ function loadTextOptions() {
 loadTextOptions()
 const jsonDataPath = "../../data/gloss_json/"
 
-const urlData = urlQuerToDict()
-
-// Set demonstration gloss here
-if (urlData && urlData.gl && urlData.gl == 'demo') {
-    getSentenceJSON("sick1")
-}
+if (urlConfigs) {
+    if (urlConfigs.gl) {
+        if (urlConfigs.gl === 'demo') {
+            // Set demonstration gloss here
+            getSentenceJSON("sick1");
+        } else {
+            getSentenceJSON(urlConfigs.gl);
+        };
+    };
+};
 
 
 function getSentenceJSON(name) {
@@ -192,13 +196,51 @@ function addGloss(n) {
     newEntry.id = 'gloss' + totalGlosses
     //newEntry.setAttribute("draggable", true)
     
-    const engSpan = document.createElement('span')
-    engSpan.innerText = currentSentences[n].english
-    engSpan.classList = 'word english'
-    
-    newEntry.append(engSpan)
+    const engDiv = document.createElement('div');
+    const engArr = currentSentences[n].english.split(' ');
+    engArr.forEach((word) => {
+        const engToZhu = parseAndCaption(word.toLowerCase(), 'Zhuyin', 'en');
 
-    const chinSpan = document.createElement('span')
+        if (engToZhu) {
+            const newZhuyin = constructHorRT(
+                word + ' ',
+                engToZhu,
+                'under',
+                'en-text'
+            )
+            engDiv.append(newZhuyin) 
+        } else {
+            engDiv.append(word + ' ')
+        }
+    })
+
+    
+    engDiv.classList = 'word left-hand'
+    
+    newEntry.append(engDiv)
+
+    //vTO DO: add two caption buttons, one for English -> Zhuyin,
+    // the other for Chinese -> Pinyin
+    const engCaptToggle = document.createElement('button');
+    engCaptToggle.classList = 'material-symbols-outlined';
+    engCaptToggle.innerText = 'visibility_off';
+    engCaptToggle.addEventListener('click', (e) => {
+        const clickedElem = e.target;
+        toggleCaption(clickedElem, 'en-text');
+    });
+
+    const zhCaptToggle = document.createElement('button');
+    zhCaptToggle.classList = 'material-symbols-outlined';
+    zhCaptToggle.innerText = 'visibility_off';
+    zhCaptToggle.addEventListener('click', (e) => {
+        const clickedElem = e.target;
+        toggleCaption(clickedElem, 'pin-text');
+    });
+
+    newEntry.append(engCaptToggle);
+    newEntry.append(zhCaptToggle);
+
+    const chinDiv = document.createElement('div');
 
     const chineseArr = currentSentences[n].chinese.split('');
     console.log(chineseArr);
@@ -207,33 +249,25 @@ function addGloss(n) {
         const thisPin = charToPin(char);
         
         if (thisPin) {
-            const newPinyin = constructPinRT(
+            const newPinyin = constructHorRT(
                 char,
                 parseAndCaption(char, 'Pinyin', 'cmn-Hant'),
                 'under'
             )
-            chinSpan.append(newPinyin) 
+            chinDiv.append(newPinyin) 
  
         } else {
-            chinSpan.append(char)
+            chinDiv.append(char)
         }
     })
     
-    chinSpan.classList = 'word chinese';    
-    newEntry.append(chinSpan);
-
-    const newCheck = document.createElement('input');
-    newCheck.type = 'checkbox';
-    newCheck.checked = false;
-    newCheck.classList.add('py-check');
-    newCheck.addEventListener('change', togglePinyin(totalGlosses));
+    chinDiv.classList = 'word chinese';    
+    newEntry.append(chinDiv);
     
     const prevNew = document.getElementsByClassName('new');
     if (prevNew[0]){
         prevNew[0].classList.remove('new');
     }
-
-    newEntry.append(newCheck);
 
     const dragHandle = document.createElement('div');
     dragHandle.classList.add('drag-handle');
@@ -273,8 +307,6 @@ function addGloss(n) {
 
     glossEntries.prepend(newEntry);
     totalGlosses++
-
-    // updateDragHandles()
 }
 
 glossEntries.addEventListener('dragover', e => {
@@ -376,22 +408,22 @@ function dehighlightText() {
     })
 }
 
-function togglePinyin(idx) {
+function toggleCaption(clickedElem, targetTag) {
    
-    return function () {
-        const parentElem = document.querySelector('#gloss' + idx);
-        const isChecked = parentElem.querySelector('input').checked;
-        const nestedRTs = parentElem.querySelectorAll('rt');
-    
-        if (isChecked) {
-            nestedRTs.forEach(rt => {
-                rt.classList.add('show')
-            })
-        } else {
-            nestedRTs.forEach(rt => {
-                rt.classList.remove('show')
-            })
-        }
+    const parentElem = clickedElem.parentElement;
+    const nestedRTs = parentElem.querySelectorAll('rt.' + targetTag);
+    const noCaption = nestedRTs[0].classList.contains('show');
+
+    if (!noCaption) {
+        nestedRTs.forEach(rt => {
+            rt.classList.add('show')
+            clickedElem.innerText = 'visibility'
+        })
+    } else {
+        nestedRTs.forEach(rt => {
+            rt.classList.remove('show')
+            clickedElem.innerText = 'visibility_off'
+        })
     }
 }
 

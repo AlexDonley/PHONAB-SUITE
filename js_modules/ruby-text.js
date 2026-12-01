@@ -1,23 +1,23 @@
-// import { splitPinyin, pinNumToDiacritic, charToPin, constructPinRT, charToZhu, constructZhuRT } from './ruby-text.js'
+// import { splitPinyin, pinNumToDiacritic, charToPin, constructHorRT, charToZhu, constructZhuRT } from './ruby-text.js'
 
-export function constructPinRT(char, str, pos) {
+export function constructHorRT(char, str, pos, tag = 'pin-text') {
 
     const fullWrap = document.createElement('span')
     fullWrap.style.writingMode = 'horizontal-lr'
     fullWrap.style.textOrientation = 'upright'
 
-    const pinRuby = document.createElement('ruby')
-    const pinRT = document.createElement('rt')
+    const horRuby = document.createElement('ruby')
+    const horRT = document.createElement('rt')
 
-    pinRuby.style.rubyPosition = pos
-    pinRuby.classList.add('pin-wrap')
-    pinRT.classList.add('pin-text')
-    pinRT.innerText = str
+    horRuby.style.rubyPosition = pos
+    horRuby.classList.add('pin-wrap')
+    horRT.classList.add(tag)
+    horRT.innerText = str
 
-    pinRuby.append(char)
-    pinRuby.append(pinRT)
+    horRuby.append(char)
+    horRuby.append(horRT)
 
-    fullWrap.append(pinRuby)
+    fullWrap.append(horRuby)
 
     return fullWrap
 }
@@ -88,18 +88,18 @@ export function createHorRT(main, cap) {
     fullWrap.style.writingMode = 'horizontal-lr'
     fullWrap.style.textOrientation = 'upright'
 
-    const pinRuby = document.createElement('ruby')
-    const pinRT = document.createElement('rt')
+    const horRuby = document.createElement('ruby')
+    const horRT = document.createElement('rt')
 
-    pinRuby.classList.add('pin-wrap')
-    pinRT.classList.add('pin-text')
-    pinRT.innerText = cap;
+    horRuby.classList.add('pin-wrap')
+    horRT.classList.add('pin-text')
+    horRT.innerText = cap;
 
 
-    pinRuby.append(main)
-    pinRuby.append(pinRT)
+    horRuby.append(main)
+    horRuby.append(horRT)
 
-    fullWrap.append(pinRuby)
+    fullWrap.append(horRuby)
 
     return fullWrap
 }
