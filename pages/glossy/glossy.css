@@ -17,6 +17,13 @@ body {
     
 }
 
+.listen-btn {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    z-index: 1;
+}
+
 .highlight {
     background: pink;
     display: flex;
@@ -84,7 +91,6 @@ body {
 }
 
 .plus-minus {
-
     display: flex
 }
 .plus-minus.two {
@@ -92,7 +98,7 @@ body {
     bottom: 30px
 }
 
-.grow{
+.grow {
     margin: 0;
     font-size: 20pt;
     width: 50px;
@@ -100,11 +106,11 @@ body {
     border-bottom-left-radius: 25px;
     border-right: 0
 }
-.grow.one{
+.grow.one {
     background: pink;
     color: maroon;
 }
-.grow.two{
+.grow.two {
     background: lightblue;
     color: darkblue;
 }

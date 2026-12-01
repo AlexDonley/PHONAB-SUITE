@@ -1,24 +1,17 @@
 // import { synthSpeak } from './js/speech-synth.js'
 import { toggRecogAndElem } from "../pages/speak_up/speak_up.js";
 
-
-let synthVoices
-
-export function synthSpeak(str, speed, vol, lang, micBtn, isRecog) {
+export function synthSpeak(str, voice, speed, vol = 1.0, micBtn, isRecog) {
     
     const synth = window.speechSynthesis
     const synthUtter = new SpeechSynthesisUtterance(str);
-    micBtn.disabled = true
-    
-    synthUtter.rate = speed
-    synthUtter.volume = vol
+    micBtn.disabled = true;
 
-    synthUtter.lang = lang;
+    synthUtter.voice = voice;
+    synthUtter.lang = voice.lang;
+    synthUtter.rate = speed;
+    synthUtter.volume = vol;
 
-    // synthUtter.voice = synthVoices[voiceSelect.value]
-    const voicesList = window.speechSynthesis.getVoices()
-    synthUtter.voice = voicesList.find((voice) => voice.lang === lang);
-  
     // SpeechSyn is currently synthSpeaking, cancel the current synthUtter(s)
     if (synth.speaking) { 
         synth.cancel();
@@ -40,22 +33,30 @@ export function synthSpeak(str, speed, vol, lang, micBtn, isRecog) {
     })
 }
 
-const allVoicesObtained = new Promise(function(resolve, reject) {
-    let voices = window.speechSynthesis.getVoices()
+export function getVoicesForLang(langTag) {
+    // Some platforms (e.g. Android) report tags like "en_US", so normalize them
+    const normalize = (tag) => tag.toLowerCase().replace(/_/g, "-");
+    const target = normalize(langTag);
 
-    if (voices.length !== 0) {
-        resolve(voices);
-    } else {
-        window.speechSynthesis.addEventListener("voiceschanged", () => {
-            voices = window.speechSynthesis.getVoices()
-            resolve(voices)
+    const filterVoices = (voices) =>
+        voices.filter((voice) => {
+        const lang = normalize(voice.lang);
+            // "en" matches "en-US", "en-GB", etc.; "en-US" matches only "en-US"
+            return lang === target || lang.startsWith(target + "-");
+        });
 
-            synthVoices = voices
-        })
-    }
-})
-  
-allVoicesObtained.then(voices => 
-    console.log('Fetched voices')
-    //console.log(voices)
-)
+    return new Promise((resolve) => {
+        const synth = window.speechSynthesis;
+        const voices = synth.getVoices();
+
+        if (voices.length > 0) {
+            resolve(filterVoices(voices));
+        } else {
+            synth.addEventListener(
+                "voiceschanged",
+                () => resolve(filterVoices(synth.getVoices())),
+                { once: true }
+            );
+        }
+    });
+}

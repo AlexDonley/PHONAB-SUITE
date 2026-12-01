@@ -8,7 +8,7 @@ import {
     genWPStrToArr, queueToArr,
     createComparer, toScoreArray, makeFuzzyMatcher 
 } from '../../js_modules/word-process.js'
-import { synthSpeak } from '../../js_modules/speech-synth.js'
+import { synthSpeak, getVoicesForLang } from '../../js_modules/speech-synth.js'
 import { startRainbow, genCompGrad, genStepConicGrad } from '../../js_modules/gradients.js'
 import { timerMode, nextTimerMode, startTimer, stopTimer } from '../../js_modules/timer.js'
 import { 
@@ -43,6 +43,7 @@ const cumulCheck      = document.querySelector('#cumulCheck')
 const autoCheck       = document.querySelector('#autoCheck')
 const autoLimit       = document.querySelector('#autoLimit')
 const micBtn          = document.querySelector('#micBtn');
+const voiceSelect     = document.querySelector('#voiceSelect');   
 const synthSpeed      = document.querySelector('#synthSpeed');
 const synthVol        = document.querySelector('#synthVol');
 const speedReader     = document.querySelector('#speedReader');
@@ -62,7 +63,7 @@ const trayTogg        = document.querySelector('.tray-toggle')
 const contentBlocks = document.getElementById("contentBlocks");
 const startMenu     = document.getElementById("startMenu");
 const createOpt     = document.querySelector('#createOpt')
-var textInput       = document.getElementById("textInput");
+const textInput     = document.getElementById("textInput");
 
 // buttons and their fuunctions
 
@@ -93,7 +94,7 @@ loopBtn.addEventListener("click", toggleLoop);
 timerBtn.addEventListener("click", changeTimerMode);
 goBtn.addEventListener("click", checkAndStart);
 capBtn.addEventListener("click", toggleRT)
-playBtn.addEventListener("click", synthSpeakClosure('fullSent', targetLang));
+playBtn.addEventListener("click", synthSpeakClosure('fullSent'));
 homeBtn.addEventListener("click", endQueue);
 userBtn.addEventListener("click", e => {
     shiftContentBlocks('user')
@@ -161,6 +162,7 @@ var defaultFreq = 100
 
 var sourceList;
 var utteredWords = [];
+var synthVoices = [];
 
 const defaultFfText = {
     'en': "Hello! How are you?\nI'm fine thank you.\nIt's 3:00.",
@@ -525,6 +527,9 @@ async function swapLang(lang) {
     // set the target language for speech recognition
     setLanguage(lang)
 
+    // set the speech synthesis language and voice
+    synthVoices = await getVoicesForLang(lang);
+
     // TO DO: update swap freeform text
     // textInput.value = defaultFfText[lang]
 
@@ -537,6 +542,7 @@ async function swapLang(lang) {
     
     populateSources(langSources)
     populateCapOptions(lang)
+    populateSynthVoices(synthVoices)
 }
 
 function populateCapOptions(lang) {
@@ -579,6 +585,17 @@ function swapCaptions() {
     })
 }
 
+function populateSynthVoices(voices) {
+    voiceSelect.innerHTML = ''
+
+    voices.forEach((voice, i) => {
+
+        const newOpt = document.createElement('option')
+        newOpt.value = i
+        newOpt.innerText = voice.name + " (" + voice.lang + ")"
+        voiceSelect.append(newOpt)
+    });
+}
 
 
 // FUNCTIONS FOR CREATING COMPLETION OBJECTS
@@ -766,7 +783,7 @@ function loadFrag(sentN){
         newSpan.append(newContent)
         
         newSpan.addEventListener('click', synthSpeakClosure(
-            text, targetLang
+            text
         ))
 
         targWrap.append(newSpan)
@@ -1051,7 +1068,7 @@ async function populateSources(data) {
     });
 }
 
-function synthSpeakClosure(str, lang) {
+function synthSpeakClosure(str) {
     
     return function executeOnEvent(event) {
         
@@ -1062,7 +1079,8 @@ function synthSpeakClosure(str, lang) {
             thisSent = currArr.join(' ')
         } 
         
-        synthSpeak(thisSent, synthSpeed.value, synthVol.value, lang, micBtn, isRecog)
+        console.log(voiceSelect.value)
+        synthSpeak(thisSent, synthVoices[voiceSelect.value], synthSpeed.value, synthVol.value, micBtn, isRecog)
         
         toggRecogAndElem(false)
     }
