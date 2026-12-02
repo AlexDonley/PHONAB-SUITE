@@ -392,50 +392,57 @@ speechRec.addEventListener("result", (e) => {
     }
 })
 
+let prevResult = null
+
 function checkAnswer() {
 
-    globCurrents['attempt'] += 1
+    globCurrents['attempt'] += 1;
 
-    const thisCompletionObj = complObjs[globCurrents['sect'] + "*" + globCurrents['iter']]
-    let thisFrag = thisCompletionObj.completionMap[0][globCurrents['sent']]
+    const thisCompletionObj = complObjs[globCurrents['sect'] + "*" + globCurrents['iter']];
+    let thisFrag = thisCompletionObj.completionMap[0][globCurrents['sent']];
 
-    const compare2 = currentCompare.compare(
+    let compare1 = currentCompare.compare(
         thisCompletionObj.text[globCurrents['sent']], 
         utteredWords
-    )
+    );
+    let compare2 = currentCompare.compare(
+        thisCompletionObj.text[globCurrents['sent']], 
+        utteredWords,
+        {
+            prior : prevResult
+        }
+    );
+    prevResult = compare2;
     
-    const uttToScore = [toScoreArray(compare2)]
+    const uttToScore = [toScoreArray(compare2)];
 
-    let newFrag = [...thisFrag]
+    let newFrag = [...thisFrag];
 
     for (let n=0; n < newFrag.length; n++) {
         if (uttToScore[0][n] > newFrag[n]) {
-            newFrag[n] = uttToScore[0][n]
+            newFrag[n] = uttToScore[0][n];
         }
     }
 
-    thisCompletionObj.completionMap[0][globCurrents['sent']] = newFrag
+    thisCompletionObj.completionMap[0][globCurrents['sent']] = newFrag;
 
     // TO DO: fix update score
     // updateScore(Math.round(uttToScore[1] *10) / 10)
-    let finishedCheck = logProgress()
+    let finishedCheck = logProgress();
 
-    if (
-        newFrag.every(item => item == 1)
-    ) {
-
-        if (compare2.accuracy == 1) {
-            perfectAnim()
+    if (newFrag.every(item => item == 1)) {
+        
+        if (compare1.accuracy == 1) {
+            perfectAnim();
         }
         
-
         setTimeout(() => {
             if (finishedCheck) {
-                endQueue()
+                endQueue();
             } else {
-                nextFragment()
+                nextFragment();
             }
-        }, 50 * thisFrag.length + 500)
+        }, 50 * thisFrag.length + 500);
     }
 }
 
@@ -716,6 +723,7 @@ function endQueue() {
 
 function loadFrag(sentN){
     
+    prevResult = null
     globCurrents['attempt'] = 1
 
     const thisCompletionObj = complObjs[globCurrents['sect'] + "*" + globCurrents['iter']]
