@@ -1,36 +1,23 @@
-// import { synthSpeak } from './js/speech-synth.js'
-import { toggRecogAndElem } from "../pages/speak_up/speak_up.js";
+// import { synthEvent, synthSpeak, getVoicesForLang } from './js/speech-synth.js'
 
-export function synthSpeak(str, voice, speed, vol = 1.0, micBtn, isRecog) {
+export const synth = window.speechSynthesis
+export let synthEvent = new SpeechSynthesisUtterance('hello');
+
+export function synthSpeak(str, voice, speed, vol = 1.0) {
     
-    const synth = window.speechSynthesis
-    const synthUtter = new SpeechSynthesisUtterance(str);
-    micBtn.disabled = true;
+    synthEvent = new SpeechSynthesisUtterance(str)
 
-    synthUtter.voice = voice;
-    synthUtter.lang = voice.lang;
-    synthUtter.rate = speed;
-    synthUtter.volume = vol;
+    synthEvent.voice = voice;
+    synthEvent.lang = voice.lang;
+    synthEvent.rate = speed;
+    synthEvent.volume = vol;
 
-    // SpeechSyn is currently synthSpeaking, cancel the current synthUtter(s)
+    // SpeechSyn is currently synthSpeaking, cancel the current synthEvent(s)
     if (synth.speaking) { 
         synth.cancel();
     }
   
-    synth.speak(synthUtter);
-  
-    synthUtter.addEventListener("end", (event) => {
-        console.log(
-            `Finished synthesizing utterance after ${event.elapsedTime / 1000} seconds.`,
-        )
-
-        micBtn.disabled = false
-
-        // TO DO: this solution is a clunky, can it be handled without imports?
-        if (isRecog) {
-            toggRecogAndElem(true)
-        }
-    })
+    synth.speak(synthEvent);
 }
 
 export function getVoicesForLang(langTag) {

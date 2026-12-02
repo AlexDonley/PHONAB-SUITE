@@ -1,19 +1,21 @@
 import { 
     constructHorRT
-} from '../../js_modules/ruby-text.js'
+} from '../../js_modules/ruby-text.js';
 import { 
     charToPin, parseAndCaption
-} from '../../js_modules/universal-phonics.js'
-import { fillMaxFontSize } from '../../js_modules/resize-text.js'
-import { urlConfigs, urlQuerToDict } from '../../js_modules/url-query.js'
+} from '../../js_modules/universal-phonics.js';
+import { fillMaxFontSize } from '../../js_modules/resize-text.js';
+import { urlConfigs, urlQuerToDict } from '../../js_modules/url-query.js';
+import { synthEvent, synthSpeak, getVoicesForLang } from '../../js_modules/speech-synth.js';
 
 const highLight         = document.querySelector('#highLight');
 const fullText          = document.querySelector('#fullText');
-const glossBox          = document.querySelector('#glossBox');
 const glossEntries      = document.querySelector('#glossEntries');
 const textSelector      = document.querySelector('#textSelector');
 const textNames         = document.querySelector('#textNames');
 
+const highlightListen   = document.querySelector('#highlightListen');
+const lefthandListen    = document.querySelector('#lefthandListen');
 const growHLBtn         = document.querySelector('.grow.one');
 const shrinkHLBtn       = document.querySelector('.shrink.one');
 const growGlossesBtn    = document.querySelector('.grow.two');
@@ -24,6 +26,45 @@ const clearHighlightBtn = document.querySelector('.de-highlight.gloss-btn');
 const clearGlossesBtn   = document.querySelector('.clear.gloss-btn');
 const flipGlossesBtn    = document.querySelector('.flip.gloss-btn');
 
+let engSynths = await getVoicesForLang('en-US');
+let zhSynths = await getVoicesForLang('zh');
+
+highlightListen.addEventListener('click', () => {
+    const readText = highLight.innerText;
+
+    if (readText.length > 0) {
+        const voicePicker = Math.floor(Math.random() * engSynths.length);
+        
+        synthSpeak(readText, engSynths[voicePicker], 0.2, 1.0);
+
+            synthEvent.addEventListener("end", (event) => {
+
+            console.log(
+                `Finished synthesizing utterance after ${event.elapsedTime / 1000} seconds.`,
+            )
+        })
+    }
+});
+
+lefthandListen.addEventListener('click', () => {
+    
+    const leftWords = Array.from(document.querySelectorAll('#glossEntries .en-text'), el => el.innerText);
+    const readText = leftWords.join(' ');
+    console.log(readText)
+    
+    if (readText.length > 0) {
+        const voicePicker = Math.floor(Math.random() * engSynths.length);
+        
+        synthSpeak(readText, engSynths[voicePicker], 0.2, 1.0);
+
+            synthEvent.addEventListener("end", (event) => {
+
+            console.log(
+                `Finished synthesizing utterance after ${event.elapsedTime / 1000} seconds.`,
+            )
+        })
+    }
+});
 growHLBtn.addEventListener('click', changeTextSize(4, 'fullText'));
 shrinkHLBtn.addEventListener('click', changeTextSize(-4, 'fullText'));
 growGlossesBtn.addEventListener('click', changeTextSize(4, 'glossEntries'));
@@ -191,13 +232,14 @@ function highlightTranslate(idx) {
 }
 
 function addGloss(n) {
-    const newEntry = document.createElement('div')
-    newEntry.classList = 'entry new draggable'
-    newEntry.id = 'gloss' + totalGlosses
+    const newEntry = document.createElement('div');
+    newEntry.classList = 'entry new draggable';
+    newEntry.id = 'gloss' + totalGlosses;
     //newEntry.setAttribute("draggable", true)
     
     const engDiv = document.createElement('div');
     const engArr = currentSentences[n].english.split(' ');
+
     engArr.forEach((word) => {
         const engToZhu = parseAndCaption(word.toLowerCase(), 'Zhuyin', 'en');
 
@@ -206,27 +248,28 @@ function addGloss(n) {
                 word + ' ',
                 engToZhu,
                 'under',
-                'en-text'
-            )
-            engDiv.append(newZhuyin) 
+                'en-text',
+                'en-cap'
+            );
+            engDiv.append(newZhuyin) ;
         } else {
-            engDiv.append(word + ' ')
+            const wordSpan = document.createElement('span');
+            wordSpan.classList.add('en-text');
+            wordSpan.innerText = word + ' ';
+            engDiv.append(wordSpan);
         }
     })
-
     
-    engDiv.classList = 'word left-hand'
+    engDiv.classList.add('word', 'left-hand');
     
-    newEntry.append(engDiv)
+    newEntry.append(engDiv);
 
-    //vTO DO: add two caption buttons, one for English -> Zhuyin,
-    // the other for Chinese -> Pinyin
     const engCaptToggle = document.createElement('button');
     engCaptToggle.classList = 'material-symbols-outlined';
     engCaptToggle.innerText = 'visibility_off';
     engCaptToggle.addEventListener('click', (e) => {
         const clickedElem = e.target;
-        toggleCaption(clickedElem, 'en-text');
+        toggleCaption(clickedElem, 'en-cap');
     });
 
     const zhCaptToggle = document.createElement('button');
@@ -254,10 +297,10 @@ function addGloss(n) {
                 parseAndCaption(char, 'Pinyin', 'cmn-Hant'),
                 'under'
             )
-            chinDiv.append(newPinyin) 
+            chinDiv.append(newPinyin) ;
  
         } else {
-            chinDiv.append(char)
+            chinDiv.append(char);
         }
     })
     
@@ -271,8 +314,12 @@ function addGloss(n) {
 
     const dragHandle = document.createElement('div');
     dragHandle.classList.add('drag-handle');
-    dragHandle.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" height="36px" viewBox="0 -960 960 960" width="36px" fill="#333333"><path d="M360-160q-33 0-56.5-23.5T280-240q0-33 23.5-56.5T360-320q33 0 56.5 23.5T440-240q0 33-23.5 56.5T360-160Zm240 0q-33 0-56.5-23.5T520-240q0-33 23.5-56.5T600-320q33 0 56.5 23.5T680-240q0 33-23.5 56.5T600-160ZM360-400q-33 0-56.5-23.5T280-480q0-33 23.5-56.5T360-560q33 0 56.5 23.5T440-480q0 33-23.5 56.5T360-400Zm240 0q-33 0-56.5-23.5T520-480q0-33 23.5-56.5T600-560q33 0 56.5 23.5T680-480q0 33-23.5 56.5T600-400ZM360-640q-33 0-56.5-23.5T280-720q0-33 23.5-56.5T360-800q33 0 56.5 23.5T440-720q0 33-23.5 56.5T360-640Zm240 0q-33 0-56.5-23.5T520-720q0-33 23.5-56.5T600-800q33 0 56.5 23.5T680-720q0 33-23.5 56.5T600-640Z"/></svg>'
 
+    const dragSpan = document.createElement('span');
+    dragSpan.classList.add('material-symbols-outlined');
+    dragSpan.innerText = 'drag_indicator';
+    dragHandle.append(dragSpan);
+    
     dragHandle.addEventListener('mousedown', () => {
         console.log('mouse down');
         newEntry.setAttribute('draggable', true);
@@ -303,10 +350,10 @@ function addGloss(n) {
         newEntry.classList.remove('dragging');
     })
 
-    newEntry.append(dragHandle)
+    newEntry.append(dragHandle);
 
     glossEntries.prepend(newEntry);
-    totalGlosses++
+    totalGlosses++;
 }
 
 glossEntries.addEventListener('dragover', e => {

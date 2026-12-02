@@ -63,10 +63,8 @@ function fetchIpaZyDict() {
         ipaZyDict = data;
 
         // test successful fetching and functions with the example "friday"
-        const testArr = engToIPAArr('laundry');
-        const revArr = reviseIpaArr(testArr);
-
-        console.log(engToZhuyin('laundry'));
+        // const testArr = engToIPAArr('laundry');
+        //const revArr = reviseIpaArr(testArr);
     })
 }
 
@@ -241,7 +239,6 @@ export function engToZhuyin(str) {
             zhuStr = zhuStr.concat(zhu);
         })
 
-        console.log(zhuStr)
         return zhuStr
     } else {
         return ""

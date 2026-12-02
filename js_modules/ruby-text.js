@@ -1,23 +1,27 @@
 // import { splitPinyin, pinNumToDiacritic, charToPin, constructHorRT, charToZhu, constructZhuRT } from './ruby-text.js'
 
-export function constructHorRT(char, str, pos, tag = 'pin-text') {
+export function constructHorRT(char, str, pos = 'under', textTag = 'char', capTag = 'pin-text') {
 
-    const fullWrap = document.createElement('span')
-    fullWrap.style.writingMode = 'horizontal-lr'
-    fullWrap.style.textOrientation = 'upright'
+    const fullWrap = document.createElement('span');
+    fullWrap.style.writingMode = 'horizontal-lr';
+    fullWrap.style.textOrientation = 'upright';
 
-    const horRuby = document.createElement('ruby')
-    const horRT = document.createElement('rt')
+    const horRuby = document.createElement('ruby');
+    const horRT = document.createElement('rt');
 
-    horRuby.style.rubyPosition = pos
-    horRuby.classList.add('pin-wrap')
-    horRT.classList.add(tag)
-    horRT.innerText = str
+    horRuby.style.rubyPosition = pos;
+    horRuby.classList.add('pin-wrap');
+    horRT.classList.add(capTag);
+    horRT.innerText = str;
 
-    horRuby.append(char)
-    horRuby.append(horRT)
+    const textSpan = document.createElement('span');
+    textSpan.classList.add(textTag);
+    textSpan.innerText = char;
 
-    fullWrap.append(horRuby)
+    horRuby.append(textSpan);
+    horRuby.append(horRT);
+
+    fullWrap.append(horRuby);
 
     return fullWrap
 }

@@ -8,7 +8,7 @@ import {
     genWPStrToArr, queueToArr,
     createComparer, toScoreArray, makeFuzzyMatcher 
 } from '../../js_modules/word-process.js'
-import { synthSpeak, getVoicesForLang } from '../../js_modules/speech-synth.js'
+import { synthEvent, synthSpeak, getVoicesForLang } from '../../js_modules/speech-synth.js'
 import { startRainbow, genCompGrad, genStepConicGrad } from '../../js_modules/gradients.js'
 import { timerMode, nextTimerMode, startTimer, stopTimer } from '../../js_modules/timer.js'
 import { 
@@ -1080,110 +1080,112 @@ function synthSpeakClosure(str) {
         } 
         
         console.log(voiceSelect.value)
-        synthSpeak(thisSent, synthVoices[voiceSelect.value], synthSpeed.value, synthVol.value, micBtn, isRecog)
+        synthSpeak(thisSent, synthVoices[voiceSelect.value], synthSpeed.value, synthVol.value)
         
-        toggRecogAndElem(false)
+        const prevRecog = isRecog;
+        micBtn.disabled = true;
+        toggRecogAndElem(false);
+
+        synthEvent.addEventListener("end", (event) => {
+            console.log(
+                `Finished synthesizing utterance after ${Math.round(event.elapsedTime / 10) / 100} seconds.`,
+            )
+
+            micBtn.disabled = false
+
+            if (prevRecog) {
+                toggRecogAndElem(true)
+            }
+        })
     }
 }
 
 async function populateSections(id, clickedElem) {
       
-    sectDiv.innerHTML = ''
+    sectDiv.innerHTML = '';
 
-    const partsData = await getSourceParts(id)
-    console.log(partsData)
+    const partsData = await getSourceParts(id);
+    console.log(partsData);
 
     partsData.forEach(entry => {
-        buildSectCheckbox(entry.id, entry.text, entry.award)
+        buildSectCheckbox(entry.id, entry.text, entry.award);
     })
     
     
-    const clearHighlight = document.querySelector('.title-highlight')
+    const clearHighlight = document.querySelector('.title-highlight');
 
     if(clearHighlight) {
-        clearHighlight.classList.remove('title-highlight')
+        clearHighlight.classList.remove('title-highlight');
     }
 
     if (clickedElem) {
-        clickedElem.classList.add('title-highlight')
+        clickedElem.classList.add('title-highlight');
     }
 }
 
 function populateProgressBtns([arr, total]) {
 
-    let rowTempStr = ''
-    progBtns.innerHTML = ''
+    let rowTempStr = '';
+    progBtns.innerHTML = '';
 
     for (let i = 0; i < arr.length; i++) {
-        const progPart = document.createElement('div')
-        progPart.classList.add('prog')
-        progPart.id = globCurrents['sect'] + "*" + globCurrents['iter'] + "." + i
+
+        const progPart = document.createElement('div');
+        progPart.classList.add('prog');
+        progPart.id = globCurrents['sect'] + "*" + globCurrents['iter'] + "." + i;
         
-        progPart.style.background = genCompGrad(complObjs[globCurrents['sect'] + "*" + globCurrents['iter']].completionMap[0][i])
+        progPart.style.background = genCompGrad(complObjs[globCurrents['sect'] + "*" + globCurrents['iter']].completionMap[0][i]);
         progPart.addEventListener('pointerdown', e => {
             
             // on click, switch to the selected section
             // first get an array from the part's id
-            const idArr = e.target.id.split('.')
-            const objId = idArr[0]
-            const sentId = idArr[1]
+            const idArr = e.target.id.split('.');
+            const sentId = idArr[1];
 
-            const pickedSent = complObjs[objId].text[sentId]
-            console.log(pickedSent)
-            loadFrag(sentId)
+            loadFrag(sentId);
 
         })
-        progBtns.append(progPart)
+        progBtns.append(progPart);
 
-        rowTempStr += 100 * arr[i].length / total + "fr "
+        rowTempStr += 100 * arr[i].length / total + "fr ";
     }
 
-    progBtns.style.gridTemplateColumns = rowTempStr
+    progBtns.style.gridTemplateColumns = rowTempStr;
 }
 
 function buildSectCheckbox(sectId, textArr, awardStr) {
 
     const thisSect = sectId;
     // TO DO: add indeces to the parts and place the index number in the preview
-    const preview = "- " + textArr[0]
+    const preview = "- " + textArr[0];
 
-    let preset = document.createElement('input')
-    preset.classList.add('preset-check')
-    preset.type = 'checkbox'
-    preset.id = thisSect
+    let preset = document.createElement('input');
+    preset.classList.add('preset-check');
+    preset.type = 'checkbox';
+    preset.id = thisSect;
 
-    let preLabel = document.createElement('label')
-    preLabel.classList.add('preset-label')
-    preLabel.htmlFor = thisSect
-    preLabel.innerText = awardStr + preview
+    let preLabel = document.createElement('label');
+    preLabel.classList.add('preset-label');
+    preLabel.htmlFor = thisSect;
+    preLabel.innerText = awardStr + preview;
 
-    let divWrap = document.createElement('div')
-    divWrap.appendChild(preset)
-    divWrap.appendChild(preLabel)
+    let divWrap = document.createElement('div');
+    divWrap.appendChild(preset);
+    divWrap.appendChild(preLabel);
 
-    divWrap.classList.add('one-part')
-    divWrap.classList.add('preset-line')
+    divWrap.classList.add('one-part');
+    divWrap.classList.add('preset-line');
 
-    sectDiv.appendChild(divWrap)
+    sectDiv.appendChild(divWrap);
 }
 
 function updateSpeed() {
-  speedReader.innerText = synthSpeed.value
+    speedReader.innerText = synthSpeed.value;
 }
 
 function updateVol() {
-  volReader.innerText = synthVol.value
+    volReader.innerText = synthVol.value;
 }
-
-// function populateVoices(arr) {
-//   for (let n = 0; n < arr.length; n++) {
-//     const newOpt = document.createElement('option')
-//     newOpt.value = n
-//     newOpt.innerText = arr[n].name
-
-//     voiceSelect.append(newOpt)
-//   }
-// }
 
 function showUserPage() {
     shiftContentBlocks('user');
@@ -1226,7 +1228,7 @@ function createUser() {
     })
 
     // append new user info
-    // this code is bad, come back and fix it
+    // TO DO: fix this code
     if (overwriteCheck) {
         userInfo.push({
             "user_name": inputName, 
@@ -1246,7 +1248,6 @@ function saveUserDataLocally() {
 
 function reloadAwards(index) {
     console.log('reconstruct Awards functions')
-
     //checkLength = userInfo[index].user_awards.length
 }
 
