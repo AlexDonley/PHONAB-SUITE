@@ -12,6 +12,7 @@ const highLight         = document.querySelector('#highLight');
 const fullText          = document.querySelector('#fullText');
 const glossEntries      = document.querySelector('#glossEntries');
 const textSelector      = document.querySelector('#textSelector');
+const highlightSelector = document.querySelector('#highlightTypes');
 const textNames         = document.querySelector('#textNames');
 
 const highlightListen   = document.querySelector('#highlightListen');
@@ -126,6 +127,12 @@ if (urlConfigs) {
             getSentenceJSON(urlConfigs.gl);
         };
     };
+
+    if (urlConfigs.hl) {
+        const highlightType = urlConfigs.hl;
+        const highlightSelect = document.querySelector('#highlightTypes');
+        highlightSelect.value = highlightType;
+    };
 };
 
 
@@ -167,8 +174,21 @@ function setSentence(arr){
         
         if (!punctuation.includes(set.english)) {
             
-            newSpan.id = "n" + n
-            newSpan.classList += "snip " + set.pos
+            newSpan.id = "n" + n;
+            newSpan.classList.add('snip');
+            switch (highlightSelector.value) {
+                case "default":
+                    newSpan.classList.add(set.pos);
+                    break;
+                case "montessori":
+                    newSpan.classList.add(set.pos, "montessori");
+                    break;
+                case "three-tone":
+                    if (set.pos == 'noun' || set.pos == 'verb') {
+                        newSpan.classList.add(set.pos)
+                    }
+                    break;
+            }
         }
         
         fullText.append(newSpan)

@@ -260,14 +260,14 @@
       "pos": "pro"
     },
     {
-      "english": "ll play",
-      "chinese": "會彈",
+      "english": "ll",
+      "chinese": "會",
       "pos": "verb"
     },
     {
-      "english": "guitar",
-      "chinese": "吉他",
-      "pos": "noun"
+      "english": "play guitar",
+      "chinese": "彈吉他",
+      "pos": "verb"
     },
     {
       "english": "and",

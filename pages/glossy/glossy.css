@@ -84,7 +84,7 @@ body {
 .snip {
     user-select: none;
     border-radius: 5px;
-    transition: background 0.5s, padding 0.5s;
+    transition: background 0.3s, padding 0.3s, color 0.3s;
 }
 
 .go {
@@ -213,43 +213,90 @@ body {
 
 .color {
     padding: 0 5px;
+    background: yellow;
+    color: black;
 }
 
-.pro.color {
-    background: rgb(208, 208, 255);
-}
-.verb.color {
-    background: red
-}
-.noun.color {
+.color.noun {
     background: rgb(0, 183, 255)
 }
-.ex.color {
+.color.verb {
+    background: red
+}
+
+.color.pro {
+    background: rgb(208, 208, 255);
+}
+.color.ex {
     background: orange
 }
-.adj.color {
+.color.adj {
     background: lightgreen
 }
-.adv.color {
+.color.adv {
     background: turquoise
 }
-.phrase.color {
+.color.phrase {
     background: cyan
 }
-.prep.color {
+.color.prep {
     background: yellow
 }
-.conj.color {
+.color.conj {
     background: rgb(255, 255, 179)
 }
-.poss.color {
+.color.poss {
     background: pink
 }
-.quest.color {
+.color.quest {
     background: tan
 }
-.det.color {
+.color.det {
     background: lightgray
+}
+
+.color.noun.montessori {
+    background: black;
+    color: white;
+}
+.color.verb.montessori {
+    background: rgb(190, 1, 1);
+    color: white;
+}
+.color.pro.montessori {
+    background: purple;
+    color: white;
+}
+.color.ex.montessori {
+    background: yellow;
+}
+.color.adj.montessori {
+    background: darkblue;
+    color: white;
+}
+.color.adv.montessori {
+    background: orange;
+}
+.color.phrase.montessori {
+    background: grey;
+}
+.color.prep.montessori {
+    background: green;
+    color: white;
+}
+.color.conj.montessori {
+    background: hotpink;
+}
+.color.poss.montessori {
+    background: darkblue;
+    color: white;
+}
+.color.quest.montessori {
+    background: tan
+}
+.color.det.montessori {
+    background: purple;
+    color: white;
 }
 
 .new {
@@ -290,6 +337,14 @@ body {
     padding: 5px 15px;
     z-index: 2;
     box-shadow: 0 6px 20px 0 rgba(0, 0, 0, 0.8);
+}
+.highlight-types{
+    background: white;
+    line-height: 100px;
+    font-size: 15pt;
+    border-radius: 15px;
+    border: none;
+    padding: 5px 15px;
 }
 
 .text-names {
