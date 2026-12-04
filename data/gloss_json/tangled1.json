@@ -60,8 +60,13 @@
       "pos": "noun"
     },
     {
-      "english": "s all clean",
-      "chinese": "都乾淨",
+      "english": "'s all",
+      "chinese": "都",
+      "pos": "adj"
+    },
+    {
+      "english": "clean",
+      "chinese": "乾淨",
       "pos": "adj"
     },
     {
