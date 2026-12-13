@@ -590,18 +590,18 @@ function merge(base, extra) {
 
 /** defaults -> ...layers (e.g. text profile, per-call overrides). */
 export function resolveConfig(...layers) {
-  return layers.reduce((cfg, layer) => {
-    const merged = merge(cfg, layer);
-    // Homophone groups add up instead of replacing each other.
-    merged.dictionaries = {
-      ...merged.dictionaries,
-      homophones: [
-        ...cfg.dictionaries.homophones,
-        ...(layer?.dictionaries?.homophones ?? []),
-      ],
-    };
-    return merged;
-  }, DEFAULT_CONFIG);
+    return layers.reduce((cfg, layer) => {
+        const merged = merge(cfg, layer);
+        // Homophone groups add up instead of replacing each other.
+        merged.dictionaries = {
+            ...merged.dictionaries,
+            homophones: [
+                ...cfg.dictionaries.homophones,
+                ...(layer?.dictionaries?.homophones ?? []),
+            ],
+        };
+        return merged;
+    }, DEFAULT_CONFIG);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1253,55 +1253,60 @@ const dictionaryCache = new Map(); // url -> Promise<json>, shared by all compar
 export const clearDictionaryCache = () => dictionaryCache.clear();
 
 async function getJSON(url, fetchOptions) {
-  if (!dictionaryCache.has(url)) {
-    const request = (async () => {
-      const res = await fetch(url, fetchOptions);
-      if (!res.ok) throw new Error(`Could not load ${url} (HTTP ${res.status})`);
-      try {
-        return await res.json();
-      } catch (err) {
-        throw new Error(`Invalid JSON in ${url}: ${err.message}`);
-      }
-    })();
-    dictionaryCache.set(url, request);
-    request.catch(() => dictionaryCache.delete(url)); // don't cache failures
-  }
-  return dictionaryCache.get(url);
+    if (!dictionaryCache.has(url)) {
+        const request = (async () => {
+
+            const res = await fetch(url, fetchOptions);
+
+            if (!res.ok) throw new Error(`Could not load ${url} (HTTP ${res.status})`);
+
+            try {
+                return await res.json();
+            } catch (err) {
+                throw new Error(`Invalid JSON in ${url}: ${err.message}`);
+            }
+        })();
+
+        dictionaryCache.set(url, request);
+        request.catch(() => dictionaryCache.delete(url)); // don't cache failures
+    }
+    return dictionaryCache.get(url);
 }
 
 /** Cheap shape checks so a typo in a JSON file fails loudly, not silently. */
 const dictionaryValidators = {
-  contractions: (d) =>
-    isPlainObject(d) && Object.values(d).every((e) => Array.isArray(e) && e.length > 0),
-  homophones: (d) =>
-    Array.isArray(d) && d.every((g) => Array.isArray(g) && g.length > 1),
-  mercy: (d) => isPlainObject(d) && Object.values(d).every(Array.isArray),
+    contractions: (d) =>
+        isPlainObject(d) && Object.values(d).every((e) => Array.isArray(e) && e.length > 0),
+    homophones: (d) =>
+        Array.isArray(d) && d.every((g) => Array.isArray(g) && g.length > 1),
+    mercy: (d) => isPlainObject(d) && Object.values(d).every(Array.isArray),
 };
 
 /** Fetches every non-null entry of config.dictionarySources into a config layer. */
 async function loadDictionaries(config) {
-  const { dictionarySources, fetchOptions, dictionaryErrors } = config;
-  const dictionaries = {};
+    const { dictionarySources, fetchOptions, dictionaryErrors } = config;
+    const dictionaries = {};
 
-  await Promise.all(
-    Object.entries(dictionarySources ?? {})
-      .filter(([, url]) => url)
-      .map(async ([kind, url]) => {
-        try {
-          if (!dictionaryValidators[kind]) throw new Error(`Unknown dictionary type: ${kind}`);
-          const data = await getJSON(url, fetchOptions);
-          if (!dictionaryValidators[kind](data)) {
-            throw new Error(`${url} doesn't look like a valid ${kind} dictionary`);
-          }
-          dictionaries[kind] = data;
-        } catch (err) {
-          if (dictionaryErrors === "warn") console.warn(`[utteranceMatcher] ${err.message}`);
-          else throw err;
-        }
-      })
-  );
+    await Promise.all(
+        Object.entries(dictionarySources ?? {})
+            .filter(([, url]) => url)
+            .map(async ([kind, url]) => {
+            try {
+                if (!dictionaryValidators[kind]) throw new Error(`Unknown dictionary type: ${kind}`);
+                const data = await getJSON(url, fetchOptions);
 
-  return { dictionaries };
+                if (!dictionaryValidators[kind](data)) {
+                    throw new Error(`${url} doesn't look like a valid ${kind} dictionary`);
+                }
+                dictionaries[kind] = data;
+            } catch (err) {
+                if (dictionaryErrors === "warn") console.warn(`[utteranceMatcher] ${err.message}`);
+                else throw err;
+            }
+        })
+    );
+
+    return { dictionaries };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1318,9 +1323,9 @@ async function loadDictionaries(config) {
  * Load once at startup and reuse cmp. Files are cached across comparers.
  */
 export async function createComparer(...layers) {
-  const preliminary = resolveConfig(...layers); // just to read dictionarySources
-  const fetched = await loadDictionaries(preliminary);
-  return createComparerSync(fetched, ...layers);
+    const preliminary = resolveConfig(...layers); // just to read dictionarySources
+    const fetched = await loadDictionaries(preliminary);
+    return createComparerSync(fetched, ...layers);
 }
 
 /**
@@ -1328,50 +1333,50 @@ export async function createComparer(...layers) {
  * bundler's JSON import) via the layers. Handy for tests and offline use.
  */
 export function createComparerSync(...layers) {
-  const config = resolveConfig(...layers);
-  const L = buildLookups(config);
-  const ctx = { config };
+    const config = resolveConfig(...layers);
+    const L = buildLookups(config);
+    const ctx = { config };
 
-  function prepare(targetWords) {
-    const words = targetWords.map(normalizeWord);
-    return {
-      original: targetWords,
-      variants: words.map((_, i) => variantsFor(i, words, config, L)),
-    };
-  }
+    function prepare(targetWords) {
+        const words = targetWords.map(normalizeWord);
+        return {
+            original: targetWords,
+            variants: words.map((_, i) => variantsFor(i, words, config, L)),
+        };
+    }
 
-  /**
-   * compare(target, utterance, { prior })
-   * `prior` (optional) is a previous result for the same target. Use it when
-   * scoring speech in segments: words already complete are not re-credited by
-   * repeated words in the new segment, and earlier progress is kept.
-   */
-  function compare(target, utteranceWords, options = {}) {
-    const prepared = Array.isArray(target) ? prepare(target) : target;
-    const n = prepared.variants.length;
-    const utt = normalizeUtterance(utteranceWords);
-    const prior = readPrior(options.prior, n);
-    const { retread, retreadWeight, completeAt, contiguityBonus } = config.alignment;
+    /**
+     * compare(target, utterance, { prior })
+     * `prior` (optional) is a previous result for the same target. Use it when
+     * scoring speech in segments: words already complete are not re-credited by
+     * repeated words in the new segment, and earlier progress is kept.
+     */
+    function compare(target, utteranceWords, options = {}) {
+        const prepared = Array.isArray(target) ? prepare(target) : target;
+        const n = prepared.variants.length;
+        const utt = normalizeUtterance(utteranceWords);
+        const prior = readPrior(options.prior, n);
+        const { retread, retreadWeight, completeAt, contiguityBonus } = config.alignment;
 
-    const completed = prior ? prior.map((sc) => sc >= completeAt) : null;
-    const weights = prepared.variants.map((_, i) =>
-      completed?.[i] && retread !== "allow" ? (retread === "exclude" ? 0 : retreadWeight) : 1
-    );
-    const blocked = completed && retread === "exclude" ? completed : null;
-    const skip = completed && retread !== "allow" ? completed : null;
-    const adj = contiguityBonus ? 0.5 / (n + utt.length + 2) : 0;
+        const completed = prior ? prior.map((sc) => sc >= completeAt) : null;
+        const weights = prepared.variants.map((_, i) =>
+            completed?.[i] && retread !== "allow" ? (retread === "exclude" ? 0 : retreadWeight) : 1
+        );
+        const blocked = completed && retread === "exclude" ? completed : null;
+        const skip = completed && retread !== "allow" ? completed : null;
+        const adj = contiguityBonus ? 0.5 / (n + utt.length + 2) : 0;
 
-    const { placements, used } = alignInOrder(prepared.variants, utt, config.matchers, ctx, {
-      weights,
-      blocked,
-      adj,
-    });
-    placeOutOfOrder(prepared.variants, utt, placements, used, config, ctx, skip);
-    return buildResult(prepared.original, utt, placements, used, config, prior);
-  }
+        const { placements, used } = alignInOrder(prepared.variants, utt, config.matchers, ctx, {
+            weights,
+            blocked,
+            adj,
+        });
+        placeOutOfOrder(prepared.variants, utt, placements, used, config, ctx, skip);
+        return buildResult(prepared.original, utt, placements, used, config, prior);
+    }
 
-  const matchListSent = makeListSentMatcher({ config, L, ctx, compare });
-  return { config, prepare, compare, matchListSent };
+    const matchListSent = makeListSentMatcher({ config, L, ctx, compare });
+    return { config, prepare, compare, matchListSent };
 }
 
 let defaultComparer = null; // shared by matchUtteranceListSent calls without custom config
@@ -1383,14 +1388,14 @@ let defaultComparer = null; // shared by matchUtteranceListSent calls without cu
  *   const cmp = await createComparer(config);  cmp.matchListSent(...)
  */
 export async function matchUtteranceListSent(vocab, utterance, sentence = null, limit = null, config = null) {
-  let cmp;
-  if (config) cmp = await createComparer(config);
-  else {
-    defaultComparer ??= createComparer().catch((err) => {
-      defaultComparer = null; // don't cache a failed load
-      throw err;
-    });
-    cmp = await defaultComparer;
-  }
-  return cmp.matchListSent(vocab, utterance, sentence, limit);
+    let cmp;
+    if (config) cmp = await createComparer(config);
+    else {
+        defaultComparer ??= createComparer().catch((err) => {
+            defaultComparer = null; // don't cache a failed load
+            throw err;
+        });
+        cmp = await defaultComparer;
+    }
+    return cmp.matchListSent(vocab, utterance, sentence, limit);
 }
