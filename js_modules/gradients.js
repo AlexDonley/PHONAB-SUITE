@@ -142,10 +142,10 @@ export function genCompGrad(arr) {
 
             gradStr = gradStr.concat(addStr);
         }
-    }
 
-    console.log(arr, gradStr)
-    return gradStr
+        console.log(arr, gradStr)
+        return gradStr
+    }
 }
 
 

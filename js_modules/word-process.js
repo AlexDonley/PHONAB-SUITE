@@ -304,7 +304,11 @@ export function numToTexts(int, andBool) {
     
     const numeralLen = int.length
     const numOfChunks = Math.ceil(numeralLen / 3)
-    const frontChunk = numeralLen % 3
+    let frontChunk = numeralLen % 3;
+
+    if (frontChunk == 0) {
+        frontChunk = 3;
+    }
 
     // chunk it
     for (let i = 0; i < numOfChunks; i++) {
