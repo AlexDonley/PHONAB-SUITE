@@ -108,31 +108,43 @@ export function genCompGrad(arr) {
 
     const segment = 100 / arr.length
 
-    let gradStr = "linear-gradient(90deg, "
-    
-    for (let i=0; i<arr.length; i++) {
-        let addStr
+    if (arr.length == 1) {
         
-        if (arr[i] == -1) {
-            addStr = 'yellow'
-        } else if (arr[i] == 0) {
-            addStr = 'gray'
+        if (arr[0] == 0) {
+            return "linear-gradient(90deg, gray 100%)";
+        } else if (arr[0] == 1) {
+            return "linear-gradient(90deg, hsl(120, 100%, " + (100 - 75 * arr[0]) + "%) 100%)";
         } else {
-            addStr = "hsl(120, 100%, " + (100 - 75 * arr[i]) + "%)"
+            return "linear-gradient(90deg, yellow 100%)";
         }
 
-        if (i == 0) {
-            addStr = addStr.concat(" " + segment + "%, ")
-        } else if (i == arr.length - 1) {
-            addStr = addStr.concat(" " + (segment * i) + "%)")
-        } else {
-            addStr = addStr + " " + (segment * i) + "%, " + addStr + " " + (segment * (i + 1)) + "%, "
-        }
+    } else {
+        let gradStr = "linear-gradient(90deg, ";
+        
+        for (let i=0; i<arr.length; i++) {
+            let addStr;
+            
+            if (arr[i] == 0) {
+                addStr = 'gray';
+            } else if (arr[i] == 1) {
+                addStr = "hsl(120, 100%, " + (100 - 75 * arr[i]) + "%)";
+            } else {
+                addStr = 'yellow';
+            }
 
-        gradStr = gradStr.concat(addStr)
+            if (i == 0) {
+                addStr = addStr.concat(" " + segment + "%, ");
+            } else if (i == arr.length - 1) {
+                addStr = addStr.concat(" " + (segment * i) + "%)");
+            } else {
+                addStr = addStr + " " + (segment * i) + "%, " + addStr + " " + (segment * (i + 1)) + "%, ";
+            }
+
+            gradStr = gradStr.concat(addStr);
+        }
     }
 
-    //console.log(gradStr)
+    console.log(arr, gradStr)
     return gradStr
 }
 

@@ -1,18 +1,69 @@
 {
-    "i'm": ["i", "am"],
-    "you're": ["you", "are"],
-    "we're": ["we", "are"],
-    "they're": ["they", "are"],
-    "it's": [["it", "is"], ["it", "has"]],
-    "he's": [["he", "is"], ["he", "has"]],
-    "she's": [["she", "is"], ["she", "has"]],
-    "that's": ["that", "is"],
-    "don't": ["do", "not"],
-    "can't": [["can", "not"], ["cannot"]],
-    "won't": ["will", "not"],
-    "i'll": ["i", "will"],
-    "i've": ["i", "have"],
-    "could've": ["could", "have"],
-    "would've": ["would", "have"],
-    "should've": ["should", "have"]
+  "can't": [
+    [
+      "can",
+      "not"
+    ],
+    [
+      "cannot"
+    ]
+  ],
+  "won't": [
+    "will",
+    "not"
+  ],
+  "shan't": [
+    "shall",
+    "not"
+  ],
+  "ain't": [
+    [
+      "am",
+      "not"
+    ],
+    [
+      "is",
+      "not"
+    ],
+    [
+      "are",
+      "not"
+    ],
+    [
+      "has",
+      "not"
+    ],
+    [
+      "have",
+      "not"
+    ]
+  ],
+  "let's": [
+    "let",
+    "us"
+  ],
+  "y'all": [
+    "you",
+    "all"
+  ],
+  "gonna": [
+    "going",
+    "to"
+  ],
+  "wanna": [
+    "want",
+    "to"
+  ],
+  "gotta": [
+    "got",
+    "to"
+  ],
+  "gimme": [
+    "give",
+    "me"
+  ],
+  "lemme": [
+    "let",
+    "me"
+  ]
 }

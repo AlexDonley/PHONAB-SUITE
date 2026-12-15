@@ -445,32 +445,46 @@ export function checkArrOverlap(targArr, utterArr) {
 /**
  * utteranceMatcher.js
  *
- * Pipeline:  normalize -> expand target variants (#2) -> align using a
- *            pluggable match predicate (#3) -> score -> rich result (#7)
- * Config is layered: defaults -> fetched dictionary files -> text profile ->
- * per-call overrides (#6), with per-word overrides inside any layer.
- * Default dictionaries are JSON files fetched automatically (see
- * dictionarySources), so a page only needs: import { createComparer }.
+ * Pipeline:  tokenize (per language) -> equivalence KEYS -> align -> score.
  *
- * "Equivalence" (what counts as the same) lives in variants + matchers.
- * "Alignment" (how matches are arranged) lives in alignInOrder / placeOutOfOrder.
- * "Scoring policy" (how much penalties matter) lives in buildResult.
+ * Core idea: two spans of tokens are "the same" if they share a KEY under any
+ * enabled tier. A language profile supplies the tokenizer and an ordered list
+ * of tiers; each tier turns a token span into comparable keys:
+ *
+ *     exact         "elbow's"            -> "elbow's"
+ *     punctuation   "elbow's" / "elbows" -> "elbows"
+ *     compounds     "stomach aches" / "stomachaches" -> "stomachaches"
+ *     contractions  "I'm" / "I am"       -> "i am"
+ *     homophones    "their" / "there"    -> "#0"        (English: word groups)
+ *                   "他" / "她"           -> "ta"        (Chinese: pinyin)
+ *     mercy         target-only extra accepted words
+ *
+ * Keys work in both directions and for spans of any length, so splitting and
+ * joining are handled symmetrically. New languages = a new profile (see
+ * defineLanguage / registerLanguage); the aligner never changes.
+ *
+ * Config is layered: defaults -> fetched dictionaries -> profile -> overrides.
  */
 
 /* ------------------------------------------------------------------ */
-/* Matchers (#3): (targetToken, utteranceToken, ctx) => label | false  */
+/* Small helpers                                                       */
 /* ------------------------------------------------------------------ */
 
-export const exactMatcher = (a, b) => (a === b ? "exact" : false);
+const isPlainObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+const round4 = (x) => Math.round(x * 1e4) / 1e4;
+const letters = (s) => s.replace(/[^\p{L}\p{N}]+/gu, ""); // drop apostrophes, hyphens, etc.
+const asExpansions = (e) => (Array.isArray(e[0]) ? e : [e]);
 
-/** Optional fallback tier. Length guard keeps "cat"/"hat" from matching. */
-export function makeFuzzyMatcher({ maxDistance = 1, minLength = 5 } = {}) {
-  return (a, b) =>
-    a.length >= minLength &&
-    b.length >= minLength &&
-    levenshtein(a, b) <= maxDistance
-      ? "fuzzy"
-      : false;
+/** [["a","b"],["x"]] -> ["a x","b x"] (capped so long spans can't explode). */
+function crossKeys(alternatives, sep = " ", cap = 32) {
+  let combos = [[]];
+  for (const alts of alternatives) {
+    const next = [];
+    for (const c of combos) for (const a of alts) if (next.length < cap) next.push([...c, a]);
+    combos = next;
+  }
+  return combos.map((c) => c.join(sep));
 }
 
 function levenshtein(a, b) {
@@ -478,107 +492,300 @@ function levenshtein(a, b) {
   for (let i = 1; i <= a.length; i++) {
     const cur = [i];
     for (let j = 1; j <= b.length; j++) {
-      cur[j] = Math.min(
-        prev[j] + 1,
-        cur[j - 1] + 1,
-        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
-      );
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
     }
     prev = cur;
   }
   return prev[b.length];
 }
 
-/* ------------------------------------------------------------------ */
-/* Config (#6)                                                         */
-/* ------------------------------------------------------------------ */
+/** Optional pairwise tier (not key-based): near-misses between single tokens. */
+export function makeFuzzyTier({ maxDistance = 1, minLength = 5 } = {}) {
+  return {
+    name: "fuzzy",
+    label: "fuzzy",
+    match: (a, b) =>
+      a.length >= minLength && b.length >= minLength && levenshtein(a, b) <= maxDistance,
+  };
+}
+export const makeFuzzyMatcher = makeFuzzyTier; // old name
 
-// Resolved against THIS script's location (not the page's), so the defaults
-// work no matter which page imports the module.
-const defaultSource = (file) => new URL(`../data/${file}`, import.meta.url).href;
+/* ------------------------------------------------------------------ */
+/* Language profiles                                                   */
+/* ------------------------------------------------------------------ */
+/**
+ * A profile is a plain object:
+ *   name                 "en", "zh", ...  (also the key in config.languageOptions)
+ *   join                 how to display tokens joined back together (" " or "")
+ *   tokenize(text, opts) -> string[]   normalized tokens (lowercased, no punctuation)
+ *   tiers                ordered equivalence tiers. A tier is either
+ *                          { name, label, keys(tokens, env, side) -> string[] }
+ *                            side is "target" or "utterance"; two spans match when
+ *                            their key sets intersect (fast, indexed), or
+ *                          { name, label, match(targetToken, uttToken, env) -> bool }
+ *                            pairwise, single tokens only (e.g. fuzzy).
+ *                        Priority = list order; config.equivalence[name] = false
+ *                        turns a tier off (globally or per word).
+ *   dictionarySources    { kind: url } default JSON dictionaries to fetch
+ *   dictionaryValidators { kind: (data) => bool } shape checks for those files
+ *   prepare(dicts, { tokenize, options, config }) -> lookups   built once per comparer
+ * env passed to tiers: { lookups, config, options, tokenize, override }.
+ */
+
+const dictionaryUrl = (file) => new URL(`../data/${file}`, import.meta.url).href;
+
+const exactTier = { name: "exact", label: "exact", keys: (t) => [t.join(" ")] };
+
+/** Target-only extra accepted words (mercy dictionary / per-word `mercy`). */
+const mercyTier = {
+  name: "mercy",
+  label: "mercy",
+  keys(tokens, env, side) {
+    if (side === "utterance") return [tokens.map(letters).join("")];
+    const alts = [
+      ...(env.lookups.mercyOf.get(tokens.join(" ")) ?? []),
+      ...(env.override?.mercy ?? []),
+    ];
+    return alts.map((a) => env.tokenize(a).map(letters).join("")).filter(Boolean);
+  },
+};
+
+export const english = {
+  name: "en",
+  join: " ",
+  tokenize(text) {
+    return String(text)
+      .toLowerCase()
+      .replace(/[\u2018\u2019]/g, "'")
+      .split(/[\s\-\u2010-\u2015]+/)
+      .map((w) => w.replace(/[^\p{L}\p{N}']/gu, "").replace(/^'+|'+$/g, ""))
+      .filter(Boolean);
+  },
+  dictionarySources: {
+    contractions: dictionaryUrl("contr_en.json"), // irregular forms: can't, won't, let's, gonna
+    contractionSuffixes: dictionaryUrl("contr_suff_en.json"), // regular rules: 's 'd n't ...
+    homophones: dictionaryUrl("homo_en.json"),
+  },
+  dictionaryValidators: {
+    contractions: (d) =>
+      isPlainObject(d) && Object.values(d).every((e) => Array.isArray(e) && e.length > 0),
+    contractionSuffixes: (d) =>
+      isPlainObject(d) &&
+      Object.values(d).every((e) => typeof e === "string" || (Array.isArray(e) && e.length > 0)),
+    homophones: (d) => Array.isArray(d) && d.every((g) => Array.isArray(g) && g.length > 1),
+  },
+  prepare(dicts, { tokenize }) {
+    // Irregular contractions, looked up whole: "can't" -> [["can","not"],["cannot"]]
+    const forward = new Map();
+    for (const [c, exp] of Object.entries(dicts.contractions ?? {})) {
+      forward.set(
+        tokenize(c).join(" "),
+        asExpansions(exp).map((e) => e.flatMap((t) => tokenize(t)))
+      );
+    }
+    // Regular contractions as suffix rules: "'s" -> is/has, "n't" -> not, ...
+    // Longest suffix first so "n't" is tried before shorter endings.
+    const rules = Object.entries(dicts.contractionSuffixes ?? {})
+      .map(([suffix, full]) => [
+        suffix.toLowerCase().replace(/[\u2018\u2019]/g, "'"),
+        [].concat(full).map((w) => tokenize(w).join(" ")),
+      ])
+      .sort((a, b) => b[0].length - a[0].length);
+    /**
+     * Every full-form reading of one token, as space-joined strings:
+     *   "elbow's" -> ["elbow is", "elbow has"]   "don't" -> ["do not"]
+     *   "wouldn't've" -> ["would not have"]      "table" -> ["table"]
+     * Irregulars win over rules, and the stem is expanded again (depth-limited).
+     */
+    const expand = (tok, depth = 0) => {
+      if (forward.has(tok)) return forward.get(tok).map((e) => e.join(" "));
+      if (depth < 2) {
+        for (const [suffix, fulls] of rules) {
+          if (tok.length > suffix.length && tok.endsWith(suffix)) {
+            const out = [];
+            for (const stem of expand(tok.slice(0, -suffix.length), depth + 1)) {
+              for (const f of fulls) out.push(`${stem} ${f}`);
+            }
+            return out;
+          }
+        }
+      }
+      return [tok];
+    };
+    const homophoneOf = new Map(); // token -> ["#0", "#3"] (ids of its groups)
+    (dicts.homophones ?? []).forEach((group, gi) => {
+      for (const w of group.flatMap((x) => tokenize(x))) {
+        if (!homophoneOf.has(w)) homophoneOf.set(w, []);
+        homophoneOf.get(w).push(`#${gi}`);
+      }
+    });
+    return { forward, homophoneOf, expand };
+  },
+  tiers: [
+    exactTier,
+    // elbow's ~ elbows (apostrophes ignored, token boundaries kept)
+    { name: "punctuation", label: "punctuation", keys: (t) => [t.map(letters).join(" ")] },
+    // stomach aches ~ stomachaches ~ stomach-aches (token boundaries ignored)
+    { name: "compounds", label: "compound", keys: (t) => [t.map(letters).join("")] },
+    // elbow's ~ elbow is ~ elbow has, don't ~ do not (both sides fully expanded)
+    {
+      name: "contractions",
+      label: "contraction",
+      keys: (t, env) => crossKeys(t.map((tok) => env.lookups.expand(tok))),
+    },
+    // their ~ there (each token replaced by its homophone group id)
+    {
+      name: "homophones",
+      label: "homophone",
+      keys: (t, env) => crossKeys(t.map((tok) => env.lookups.homophoneOf.get(tok) ?? [tok])),
+    },
+    mercyTier,
+  ],
+};
+
+const stripTones = (p) =>
+  String(p).normalize("NFD").replace(/[\u0300-\u036f0-9]/g, "").toLowerCase();
+
+export const chinese = {
+  name: "zh",
+  join: "",
+  // One token per Han character; runs of other letters/digits stay whole.
+  tokenize(text) {
+    return (
+      String(text)
+        .normalize("NFKC")
+        .toLowerCase()
+        .match(/\p{Script=Han}|(?:(?!\p{Script=Han})[\p{L}\p{N}])+/gu) ?? []
+    );
+  },
+  dictionarySources: { pinyin: dictionaryUrl("zh-pinyin.json") },
+  dictionaryValidators: {
+    pinyin: (d) =>
+      isPlainObject(d) &&
+      Object.values(d).every((r) => typeof r === "string" || Array.isArray(r)),
+  },
+  prepare(dicts) {
+    const pinyin = new Map();
+    for (const [ch, r] of Object.entries(dicts.pinyin ?? {})) pinyin.set(ch, [].concat(r));
+    return { pinyin };
+  },
+  tiers: [
+    exactTier,
+    // Same pinyin per character (heteronyms yield several readings).
+    // languageOptions.zh: { toneSensitive: false, pinyinOf: (char) => ["ta1"] }
+    {
+      name: "homophones",
+      label: "homophone",
+      keys(tokens, env) {
+        const { toneSensitive = false, pinyinOf } = env.options;
+        return crossKeys(
+          tokens.map((tok) => {
+            const readings = pinyinOf?.(tok) ?? env.lookups.pinyin.get(tok);
+            if (!readings?.length) return [tok];
+            const rs = [].concat(readings).map((r) => (toneSensitive ? String(r) : stripTones(r)));
+            return [...new Set(rs)];
+          })
+        );
+      },
+    },
+    mercyTier,
+  ],
+};
+
+const LANGUAGES = new Map();
+export function registerLanguage(profile) {
+  if (!profile?.name || typeof profile.tokenize !== "function" || !Array.isArray(profile.tiers)) {
+    throw new Error("A language profile needs name, tokenize() and tiers[]");
+  }
+  LANGUAGES.set(profile.name, profile);
+  return profile;
+}
+registerLanguage(english);
+registerLanguage(chinese);
+
+/** Build a new profile from an existing one: defineLanguage(english, { name: "es", ... }). */
+export function defineLanguage(base, overrides) {
+  return {
+    ...base,
+    ...overrides,
+    dictionarySources: { ...base.dictionarySources, ...overrides.dictionarySources },
+    dictionaryValidators: { ...base.dictionaryValidators, ...overrides.dictionaryValidators },
+  };
+}
+
+function resolveLanguage(language) {
+  const profile = typeof language === "string" ? LANGUAGES.get(language) : language;
+  if (!profile) {
+    throw new Error(`Unknown language "${language}". Use registerLanguage(profile) first.`);
+  }
+  return profile;
+}
+
+/* ------------------------------------------------------------------ */
+/* Config                                                              */
+/* ------------------------------------------------------------------ */
 
 export const DEFAULT_CONFIG = {
-  // Dictionary files fetched by createComparer(). Set a key to null to skip it,
-  // or point it elsewhere (a profile can add e.g. mercy: "./hungry-mungry.json").
-  dictionarySources: {
-    contractions: defaultSource("contr_en.json"),
-    homophones: defaultSource("homo_en.json"),
-    mercy: null,
-  },
-  fetchOptions: {},           // passed to fetch(), e.g. { cache: "no-cache" } while editing
-  dictionaryErrors: "throw",  // "throw" | "warn" (warn = continue without that dictionary)
+  language: "en", // a registered name, or a profile object
+  languageOptions: {}, // per-language knobs, keyed by profile name, e.g. { zh: { toneSensitive: true } }
 
-  // Which equivalence sources are active. Can be overridden per word.
+  // Dictionary files to fetch IN ADDITION to the language's defaults
+  // (null skips one), e.g. { mercy: "./hungry-mungry.json" }.
+  dictionarySources: {},
+  fetchOptions: {}, // passed to fetch(), e.g. { cache: "no-cache" } while editing
+  dictionaryErrors: "throw", // "throw" | "warn" (warn = continue without that dictionary)
+
+  // Tier switches by tier name. Can be overridden per word. Unlisted = on.
   equivalence: {
-    contractions: true,
+    punctuation: true,
     compounds: true,
+    contractions: true,
     homophones: true,
     mercy: true,
   },
 
-  // Injectable data, not code. Defaults live in external JSON files; see
-  // loadDictionaries.js. Keys/values are matched case-insensitively.
-  dictionaries: {
-    contractions: {}, // contraction -> expansion(s), e.g. "it's": [["it","is"],["it","has"]]
-    homophones: [],   // groups of sound-alikes. Merged additively across layers.
-    mercy: {},        // target word -> utterance words/phrases accepted in its place
-  },
+  maxSpanWords: 3, // most target words one match may cover ("I","am" -> "I'm")
+  maxExtraSplit: 3, // how many more utterance tokens than target tokens a match may span
+  extraTiers: [], // appended after the language's tiers, e.g. [makeFuzzyTier()]
 
-  // Per-word overrides, keyed by lowercase target word, e.g.
-  //   mungry: { mercy: ["hungry"] }
-  //   read:   { equivalence: { homophones: false } }
+  // Injectable data. Kinds depend on the language (en: contractions, homophones;
+  // zh: pinyin; any: mercy). Objects merge across layers; arrays concatenate.
+  dictionaries: {},
+
+  // Per-word overrides keyed by target word, e.g.
+  //   mungry: { mercy: ["hungry"] }   read: { equivalence: { homophones: false } }
   wordOverrides: {},
 
-  // Predicate tiers, tried in order for each token pair.
-  matchers: [exactMatcher],
-
-  // How in-order alignment chooses between equally good bindings of repeated words.
   alignment: {
-    // Among equally good alignments, prefer contiguous runs. Fixes a lone
-    // "ate a slice of pork" binding to the FIRST "ate a ... of" in the target.
     contiguityBonus: true,
-    // Only used when compare() is given { prior }, a previous result (or score
-    // array). Words already complete in it are "retreads" if matched again:
-    //   "avoid"   - heavily deprioritized, so speech binds to incomplete instances
-    //   "exclude" - never matched again; kept as complete
-    //   "allow"   - treated like any other word
-    retread: "avoid",
-    retreadWeight: 0.05,  // "avoid": value of a retread match relative to 1
-    completeAt: 1,        // prior score at/above which a word counts as complete
-  },
-
-  // matchListSent(): vocabulary list + sentence-frame scoring.
-  listSentence: {
-    perWord: 100,          // points per vocabulary word uttered
-    maxMultiplier: 2,      // sentence multiplier ranges from 1 up to this
-    blankPattern: "_+",    // regex source marking a blank in the sentence string
-    // Blend of sentence signals feeding the multiplier (normalized by their sum).
-    // Default: only blank placement counts. e.g. { text: 1, context: 1 } also
-    // rewards saying the fixed words of the sentence.
-    weights: { text: 0, context: 1 },
-    partialBlankCredit: true, // false: a blank scores only when fully correct (1 or 0)
-    // A blank only counts as "placed in context" if the fixed words next to it
-    // were actually said: its score is scaled by their scores (so saying just
-    // the vocabulary, without the sentence, earns no multiplier).
-    requireFrame: true,
+    retread: "avoid", // "avoid" | "exclude" | "allow"   (only with compare(..., { prior }))
+    retreadWeight: 0.05,
+    completeAt: 1,
   },
 
   outOfOrder: {
-    mode: "flat",     // "none" | "flat" | "proportional"
-    flatValue: 0.5,   // used by "flat"
-    max: 0.9,         // "proportional": credit at zero displacement
-    min: 0.25,        // "proportional": floor credit
+    mode: "flat", // "none" | "flat" | "proportional"
+    flatValue: 0.5,
+    max: 0.9,
+    min: 0.25,
   },
 
   // Affects ONLY the accuracy score, never the per-word completion data.
   accuracy: {
-    outOfOrderCredit: 0.5,  // fraction of a word an out-of-order word is worth (1 = no penalty)
-    extraneousWeight: 0.5,  // each extraneous word adds this much to the denominator (0 = no penalty)
+    outOfOrderCredit: 0.5,
+    extraneousWeight: 0.5,
+  },
+
+  // matchListSent(): vocabulary list + sentence-frame scoring.
+  listSentence: {
+    perWord: 100,
+    maxMultiplier: 2,
+    blankPattern: "_+",
+    weights: { text: 0, context: 1 },
+    partialBlankCredit: true,
+    requireFrame: true,
   },
 };
-
-const isPlainObject = (v) =>
-  v !== null && typeof v === "object" && !Array.isArray(v);
 
 function merge(base, extra) {
   const out = { ...base };
@@ -590,157 +797,98 @@ function merge(base, extra) {
 
 /** defaults -> ...layers (e.g. text profile, per-call overrides). */
 export function resolveConfig(...layers) {
-    return layers.reduce((cfg, layer) => {
-        const merged = merge(cfg, layer);
-        // Homophone groups add up instead of replacing each other.
-        merged.dictionaries = {
-            ...merged.dictionaries,
-            homophones: [
-                ...cfg.dictionaries.homophones,
-                ...(layer?.dictionaries?.homophones ?? []),
-            ],
-        };
-        return merged;
-    }, DEFAULT_CONFIG);
-}
-
-/* ------------------------------------------------------------------ */
-/* Normalization                                                       */
-/* ------------------------------------------------------------------ */
-
-function normalizeWord(w) {
-  return String(w)
-    .toLowerCase()
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[^\p{L}\p{N}'\-\s]/gu, "")
-    .trim()
-    .replace(/^['-]+|['-]+$/g, "");
-}
-
-/** Utterance: lowercase, strip punctuation, split on whitespace AND dashes. */
-function normalizeUtterance(words) {
-  return words
-    .flatMap((w) =>
-      String(w)
-        .toLowerCase()
-        .replace(/[\u2018\u2019]/g, "'")
-        .split(/[\s\-\u2013\u2014]+/)
-    )
-    .map(normalizeWord)
-    .filter(Boolean);
-}
-
-const asExpansions = (e) => (Array.isArray(e[0]) ? e : [e]);
-
-/* ------------------------------------------------------------------ */
-/* Lookups built once per config                                       */
-/* ------------------------------------------------------------------ */
-
-function buildLookups(config) {
-  const { contractions, homophones, mercy } = config.dictionaries;
-
-  const forward = {}; // "i'm" -> [["i","am"]]
-  const reverse = {}; // "i am" -> ["i'm"]
-  for (const [c, exp] of Object.entries(contractions)) {
-    const key = normalizeWord(c);
-    const list = asExpansions(exp).map((t) => t.map(normalizeWord));
-    forward[key] = list;
-    for (const e of list) (reverse[e.join(" ")] ??= []).push(key);
-  }
-
-  const homophoneOf = {}; // word -> Set of sound-alikes
-  for (const group of homophones) {
-    const g = group.map(normalizeWord);
-    for (const w of g) {
-      const set = (homophoneOf[w] ??= new Set());
-      for (const x of g) if (x !== w) set.add(x);
+  return layers.reduce((cfg, layer) => {
+    const merged = merge(cfg, layer);
+    const dictionaries = { ...merged.dictionaries };
+    for (const [kind, v] of Object.entries(layer?.dictionaries ?? {})) {
+      if (Array.isArray(v)) dictionaries[kind] = [...(cfg.dictionaries?.[kind] ?? []), ...v];
     }
-  }
-
-  const mercyOf = {};
-  for (const [k, list] of Object.entries(mercy)) {
-    mercyOf[normalizeWord(k)] = list.map(normalizeWord);
-  }
-
-  const overrides = {};
-  for (const [k, v] of Object.entries(config.wordOverrides ?? {})) {
-    overrides[normalizeWord(k)] = v;
-  }
-
-  return { forward, reverse, homophoneOf, mercyOf, overrides };
+    merged.dictionaries = dictionaries;
+    return merged;
+  }, DEFAULT_CONFIG);
 }
 
 /* ------------------------------------------------------------------ */
-/* #2: Target-side variant expansion                                   */
-/* A variant = { tokens, span, type }                                  */
-/*   tokens: utterance tokens that satisfy it                          */
-/*   span:   how many TARGET words it covers (2 for "i","am" -> "i'm") */
+/* Engine: keys -> indexed matching                                    */
 /* ------------------------------------------------------------------ */
 
-function variantsFor(i, words, config, L) {
-  const out = [];
-  const seen = new Set();
-  const add = (tokens, span, type) => {
-    const key = `${tokens.join(" ")}|${span}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      out.push({ tokens, span, type });
-    }
-  };
+function makeEngine(config, profile) {
+  const options = config.languageOptions?.[profile.name] ?? {};
+  const tokenize = (text) => profile.tokenize(text, options);
+  const dicts = config.dictionaries ?? {};
 
-  const w = words[i];
-  const override = L.overrides[w] ?? {};
-  const eq = { ...config.equivalence, ...(override.equivalence ?? {}) };
+  const lookups = { ...(profile.prepare?.(dicts, { tokenize, options, config }) ?? {}) };
+  lookups.mercyOf = new Map(
+    Object.entries(dicts.mercy ?? {}).map(([k, list]) => [tokenize(k).join(" "), list])
+  );
+  const overrides = new Map(
+    Object.entries(config.wordOverrides ?? {}).map(([k, v]) => [tokenize(k).join(" "), v])
+  );
 
-  // Every acceptable single-word form: itself, sound-alikes, mercy words.
-  const forms = [{ form: w, type: "exact" }];
-  if (eq.homophones)
-    for (const h of L.homophoneOf[w] ?? []) forms.push({ form: h, type: "homophone" });
-  if (eq.mercy)
-    for (const m of [...(L.mercyOf[w] ?? []), ...(override.mercy ?? []).map(normalizeWord)])
-      forms.push({ form: m, type: "mercy" });
+  const tiers = [...profile.tiers, ...(config.extraTiers ?? [])];
+  const env = { lookups, config, options, tokenize };
+  const isOn = (tier, override) =>
+    tier.name === "exact" ||
+    (override?.equivalence?.[tier.name] ?? config.equivalence?.[tier.name] ?? true);
 
-  for (const { form, type } of forms) {
-    // The utterance is dash-split, so a hyphenated form must be split too.
-    add(form.split(/[\s-]+/).filter(Boolean), 1, type);
-    if (eq.compounds && /[\s-]/.test(form)) add([form.replace(/[\s-]+/g, "")], 1, "compound");
-    if (eq.contractions)
-      for (const exp of L.forward[form] ?? []) add(exp, 1, "contraction");
+  /** Target-side keys for a token span (computed once per text). */
+  function prepareSpan(tokens) {
+    const override = overrides.get(tokens.join(" "));
+    return {
+      tokens,
+      tierKeys: tiers.map((tier) =>
+        tier.keys && isOn(tier, override)
+          ? tier.keys(tokens, { ...env, override }, "target")
+          : null
+      ),
+      pairwise: tiers.map((tier) => !tier.keys && !!tier.match && isOn(tier, override)),
+    };
   }
 
-  // Multi-word spans: ["i","am"] <-> "i'm", ["every","body"] <-> "everybody".
-  for (let len = 2; len <= 3 && i + len <= words.length; len++) {
-    const slice = words.slice(i, i + len);
-    if (eq.contractions)
-      for (const c of L.reverse[slice.join(" ")] ?? []) add([c], len, "contraction");
-    if (eq.compounds && len === 2)
-      add([slice.join("").replace(/-/g, "")], 2, "compound");
-  }
-
-  return out;
-}
-
-/* ------------------------------------------------------------------ */
-/* #3: Pluggable predicate over spans                                  */
-/* ------------------------------------------------------------------ */
-
-/** Returns a label ("exact", "fuzzy", ...) if the span matches at utt[j], else null. */
-function matchSpan(tokens, utt, j, matchers, ctx) {
-  if (j + tokens.length > utt.length) return null;
-  let label = "exact";
-  for (let k = 0; k < tokens.length; k++) {
-    let hit = false;
-    for (const matcher of matchers) {
-      const r = matcher(tokens[k], utt[j + k], ctx);
-      if (r) {
-        hit = r === true ? matcher.name || "custom" : r;
-        break;
+  /** Index every utterance span of up to maxLen tokens by its keys, per tier. */
+  function indexUtterance(utt, maxLen) {
+    const byTier = tiers.map((tier) => (tier.keys ? new Map() : null));
+    for (let j = 0; j < utt.length; j++) {
+      for (let l = 1; l <= maxLen && j + l <= utt.length; l++) {
+        const slice = utt.slice(j, j + l);
+        tiers.forEach((tier, t) => {
+          if (!byTier[t]) return;
+          for (const key of new Set(tier.keys(slice, env, "utterance"))) {
+            if (!byTier[t].has(key)) byTier[t].set(key, []);
+            byTier[t].get(key).push({ start: j, len: l });
+          }
+        });
       }
     }
-    if (!hit) return null;
-    if (hit !== "exact") label = hit;
+    return { utt, byTier };
   }
-  return label;
+
+  /** Everywhere a prepared span occurs in the indexed utterance, in tier-priority order. */
+  function occurrences(index, span) {
+    const out = [];
+    const seen = new Set();
+    const push = (start, len, label, tier) => {
+      const id = `${start}:${len}`;
+      if (!seen.has(id)) {
+        seen.add(id);
+        out.push({ start, len, label, tier });
+      }
+    };
+    tiers.forEach((tier, t) => {
+      if (tier.keys) {
+        for (const key of span.tierKeys[t] ?? []) {
+          for (const h of index.byTier[t].get(key) ?? []) push(h.start, h.len, tier.label, t);
+        }
+      } else if (span.pairwise[t] && span.tokens.length === 1) {
+        index.utt.forEach((tok, j) => {
+          if (tier.match(span.tokens[0], tok, env)) push(j, 1, tier.label, t);
+        });
+      }
+    });
+    return out;
+  }
+
+  return { tokenize, prepareSpan, indexUtterance, occurrences };
 }
 
 /* ------------------------------------------------------------------ */
@@ -748,54 +896,46 @@ function matchSpan(tokens, utt, j, matchers, ctx) {
 /* ------------------------------------------------------------------ */
 
 /**
- * Pass 1: LCS-style DP over (target word, utterance token). Objective, in order:
- *   1. Maximize matched target words. Words already complete in a prior call
- *      are worth far less ("retreads"), so with repeated words, speech binds to
- *      INCOMPLETE instances instead of re-crediting finished ones.
- *   2. Among equal totals, prefer contiguous runs: a tiny bonus for each match
- *      that directly follows another in both target and utterance. The bonus
- *      is scaled so all of them together can never outweigh one real match.
- * A match step can consume several tokens on either side (contractions/compounds).
+ * Pass 1: LCS-style DP over (target word, utterance token). cand[i] maps an
+ * utterance position j to the match options starting there: { sp, l, label }
+ * (covers sp target words and l utterance tokens). Objective, in order:
+ *   1. maximize matched target words (already-complete words are "retreads"
+ *      worth far less, so repeated words bind to INCOMPLETE instances);
+ *   2. among equal totals, prefer contiguous runs (tiny scaled bonus).
  */
-function alignInOrder(variants, utt, matchers, ctx, { weights, blocked, adj }) {
-  const n = variants.length;
-  const m = utt.length;
-  const grid = (fill) =>
-    Array.from({ length: n + 1 }, () => new Float64Array(m + 1).fill(fill));
-  const best = grid(0);              // best total from (i, j), any first step
-  const matchBest = grid(-Infinity); // best total from (i, j) if first step is a match
+function alignInOrder(cand, m, { weights, blocked, adj }) {
+  const n = cand.length;
+  const grid = (fill) => Array.from({ length: n + 1 }, () => new Float64Array(m + 1).fill(fill));
+  const best = grid(0);
+  const matchBest = grid(-Infinity);
   const matchChoice = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(null));
   const choice = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(null));
   const EPS = 1e-9;
 
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m; j >= 0; j--) {
-      // Best way to start with a match here.
       let mv = -Infinity;
       let mc = null;
-      for (const v of variants[i]) {
-        if (blocked && blocked.slice(i, i + v.span).some(Boolean)) continue;
-        const label = matchSpan(v.tokens, utt, j, matchers, ctx);
-        if (!label) continue;
-        const ni = i + v.span;
-        const nj = j + v.tokens.length;
+      for (const c of cand[i].get(j) ?? []) {
+        if (blocked && blocked.slice(i, i + c.sp).some(Boolean)) continue;
+        const ni = i + c.sp;
+        const nj = j + c.l;
         let next = best[ni][nj];
-        let force = false; // true = next step must also be a match (earns the bonus)
+        let force = false;
         if (matchBest[ni][nj] + adj > next + EPS) {
           next = matchBest[ni][nj] + adj;
           force = true;
         }
         let w = 0;
-        for (let k = 0; k < v.span; k++) w += weights[i + k];
+        for (let k = 0; k < c.sp; k++) w += weights[i + k];
         if (w + next > mv + EPS) {
           mv = w + next;
-          mc = { variant: v, label, force };
+          mc = { c, force };
         }
       }
       matchBest[i][j] = mv;
       matchChoice[i][j] = mc;
 
-      // Overall best: skip target word, skip utterance token, or match.
       let bv = best[i + 1][j];
       let bc = null; // null = skip target word
       if (j < m && best[i][j + 1] > bv + EPS) {
@@ -811,7 +951,6 @@ function alignInOrder(variants, utt, matchers, ctx, { weights, blocked, adj }) {
     }
   }
 
-  // Backtrack.
   const placements = new Array(n).fill(null);
   const used = new Array(m).fill(false);
   let i = 0;
@@ -822,18 +961,13 @@ function alignInOrder(variants, utt, matchers, ctx, { weights, blocked, adj }) {
     if (kind === null) i++;
     else if (kind === "skipUtt") j++;
     else {
-      const { variant, label, force } = matchChoice[i][j];
-      for (let k = 0; k < variant.span; k++) {
-        placements[i + k] = {
-          label: label === "exact" ? variant.type : label,
-          start: j,
-          len: variant.tokens.length,
-          inOrder: true,
-        };
+      const { c, force } = matchChoice[i][j];
+      for (let k = 0; k < c.sp; k++) {
+        placements[i + k] = { label: c.label, start: j, len: c.l, inOrder: true };
       }
-      for (let k = 0; k < variant.tokens.length; k++) used[j + k] = true;
-      i += variant.span;
-      j += variant.tokens.length;
+      for (let k = 0; k < c.l; k++) used[j + k] = true;
+      i += c.sp;
+      j += c.l;
       must = force;
     }
   }
@@ -847,64 +981,55 @@ function outOfOrderCredit(displacement, n, m, cfg) {
 }
 
 /** Pass 2: leftover target words look for leftover utterance tokens anywhere. */
-function placeOutOfOrder(variants, utt, placements, used, config, ctx, skip) {
-  const { mode } = config.outOfOrder;
-  if (mode === "none") return;
-  const n = variants.length;
+function placeOutOfOrder(cand, placements, used, config, uttLength, skip) {
+  if (config.outOfOrder.mode === "none") return;
+  const n = cand.length;
 
   for (let i = 0; i < n; i++) {
-    if (placements[i] || skip?.[i]) continue; // placed, or already complete from a prior call
+    if (placements[i] || skip?.[i]) continue;
     let found = null;
-
-    for (const v of variants[i]) {
-      if (v.span > 1 && placements.slice(i, i + v.span).some(Boolean)) continue;
-      if (skip && skip.slice(i, i + v.span).some(Boolean)) continue;
-      for (let j = 0; j + v.tokens.length <= utt.length; j++) {
-        if (used.slice(j, j + v.tokens.length).some(Boolean)) continue;
-        const label = matchSpan(v.tokens, utt, j, config.matchers, ctx);
-        if (!label) continue;
+    for (const [j, list] of cand[i]) {
+      for (const c of list) {
+        if (c.sp > 1 && placements.slice(i, i + c.sp).some(Boolean)) continue;
+        if (skip && skip.slice(i, i + c.sp).some(Boolean)) continue;
+        if (used.slice(j, j + c.l).some(Boolean)) continue;
         const displacement = Math.abs(j - i);
-        if (!found || displacement < found.displacement) {
-          found = { v, label, j, displacement };
-        }
+        if (!found || displacement < found.displacement) found = { c, j, displacement };
       }
     }
-
     if (found) {
-      const { v, label, j, displacement } = found;
-      const score = outOfOrderCredit(displacement, n, utt.length, config.outOfOrder);
-      for (let k = 0; k < v.span; k++) {
-        placements[i + k] = {
-          label: label === "exact" ? v.type : label,
-          start: j,
-          len: v.tokens.length,
-          inOrder: false,
-          score,
-        };
+      const { c, j, displacement } = found;
+      const score = outOfOrderCredit(displacement, n, uttLength, config.outOfOrder);
+      for (let k = 0; k < c.sp; k++) {
+        placements[i + k] = { label: c.label, start: j, len: c.l, inOrder: false, score };
       }
-      for (let k = 0; k < v.tokens.length; k++) used[j + k] = true;
+      for (let k = 0; k < c.l; k++) used[j + k] = true;
     }
   }
 }
 
 /* ------------------------------------------------------------------ */
-/* #7: Rich result + scoring policy                                    */
+/* Rich result + scoring policy                                        */
 /* ------------------------------------------------------------------ */
 
-function buildResult(targetWords, utt, placements, used, config, prior) {
+function buildResult(targetWords, utt, placements, used, config, profile, prior) {
   const words = targetWords.map((word, index) => {
     const p = placements[index];
     if (!p) {
-      return { word, index, score: 0, matchType: null, matchedAs: null, inOrder: null, utteranceIndex: null };
+      return {
+        word, index, score: 0, matchType: null, matchedAs: null,
+        inOrder: null, utteranceIndex: null, utteranceEnd: null,
+      };
     }
     return {
       word,
       index,
       score: p.inOrder ? 1 : p.score,
       matchType: p.label,
-      matchedAs: utt.slice(p.start, p.start + p.len).join(" "),
+      matchedAs: utt.slice(p.start, p.start + p.len).join(profile.join),
       inOrder: p.inOrder,
       utteranceIndex: p.start,
+      utteranceEnd: p.start + p.len,
     };
   });
 
@@ -919,6 +1044,7 @@ function buildResult(targetWords, utt, placements, used, config, prior) {
           matchedAs: null,
           inOrder: prior[i] >= completeAt,
           utteranceIndex: null,
+          utteranceEnd: null,
           carried: true,
         });
       }
@@ -932,7 +1058,6 @@ function buildResult(targetWords, utt, placements, used, config, prior) {
   const n = words.length;
   const completion = n ? words.reduce((s, w) => s + w.score, 0) / n : 0;
 
-  // Accuracy is where the penalties live.
   const { outOfOrderCredit: ooo, extraneousWeight } = config.accuracy;
   const credit = words.reduce(
     (s, w) => s + (w.inOrder === true ? 1 : w.inOrder === false ? ooo : 0),
@@ -960,86 +1085,10 @@ export const toScoreArray = (result) => result.words.map((w) => w.score);
 /* Vocabulary list + sentence frame matching                           */
 /* ------------------------------------------------------------------ */
 
-const MAX_PHRASE_VARIANTS = 64;
-const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-const round4 = (x) => Math.round(x * 1e4) / 1e4;
-
-/**
- * Acceptable utterance forms of a vocab entry (a word, hyphenated compound or
- * short phrase). Each variant = { tokens, type }. Unlike variantsFor (one target
- * word), this applies homophones/contractions per TOKEN inside a phrase, so
- * "two eyes" accepts "too eyes".
- */
-function phraseVariants(entry, config, L) {
-  const tokens = normalizeUtterance([entry]);
-  if (!tokens.length) return [];
-  const key = normalizeWord(entry);
-  const override = L.overrides[key] ?? {};
-  const eq = { ...config.equivalence, ...(override.equivalence ?? {}) };
-
-  const out = [];
-  const seen = new Set();
-  const add = (toks, type) => {
-    const k = toks.join(" ");
-    if (toks.length && !seen.has(k)) {
-      seen.add(k);
-      out.push({ tokens: toks, type });
-    }
-  };
-
-  // Per-token alternatives (each alternative is a token sequence), cross-multiplied.
-  const alternatives = tokens.map((t) => {
-    const alts = [[t]];
-    if (eq.homophones)
-      for (const h of L.homophoneOf[t] ?? []) alts.push(h.split(/[\s-]+/).filter(Boolean));
-    if (eq.contractions) for (const e of L.forward[t] ?? []) alts.push(e);
-    return alts;
-  });
-  let combos = [[]];
-  for (const alts of alternatives) {
-    const next = [];
-    for (const c of combos) {
-      for (const a of alts) {
-        if (next.length < MAX_PHRASE_VARIANTS) next.push([...c, ...a]);
-      }
-    }
-    combos = next;
-  }
-  combos.forEach((c, i) => add(c, i === 0 ? "exact" : "variant"));
-
-  // "a mouth" <-> "amouth"
-  if (eq.compounds && tokens.length > 1) add([tokens.join("")], "compound");
-
-  // ["i","am"] inside a phrase <-> "i'm"
-  if (eq.contractions) {
-    const merged = [];
-    let changed = false;
-    for (let p = 0; p < tokens.length; ) {
-      let hit = null;
-      for (let len = 3; len >= 2 && !hit; len--) {
-        if (p + len <= tokens.length) {
-          const c = L.reverse[tokens.slice(p, p + len).join(" ")];
-          if (c) hit = { word: c[0], len };
-        }
-      }
-      if (hit) {
-        merged.push(hit.word);
-        p += hit.len;
-        changed = true;
-      } else merged.push(tokens[p++]);
-    }
-    if (changed) add(merged, "contraction");
-  }
-
-  if (eq.mercy) {
-    for (const m of [...(L.mercyOf[key] ?? []), ...(override.mercy ?? [])])
-      add(normalizeUtterance([m]), "mercy");
-  }
-  return out;
-}
-
-function makeListSentMatcher({ config, L, ctx, compare }) {
+function makeListSentMatcher({ config, profile, engine, compare }) {
   const cfg = config.listSentence;
+  const { tokenize, prepareSpan, indexUtterance, occurrences } = engine;
+  const joinTokens = (toks) => toks.join(profile.join);
 
   /**
    * matchListSent(vocab, utterance, sentence?, limit?)
@@ -1052,44 +1101,37 @@ function makeListSentMatcher({ config, L, ctx, compare }) {
   return function matchListSent(vocab, utterance, sentence = null, limit = null) {
     if (!Array.isArray(vocab)) throw new TypeError("vocab must be an array of strings");
     const utterArr = Array.isArray(utterance) ? utterance : [String(utterance ?? "")];
-    const utt = normalizeUtterance(utterArr);
-    const entries = vocab
-      .map((entry) => ({
-        entry,
-        tokens: normalizeUtterance([entry]),
-        variants: phraseVariants(entry, config, L),
-      }))
-      .filter((e) => e.variants.length);
+    const utt = utterArr.flatMap((s) => tokenize(s));
 
-    const findSpan = (variants, from, to) => {
-      for (let j = from; j < to; j++) {
-        for (const v of variants) {
-          if (j + v.tokens.length <= to && matchSpan(v.tokens, utt, j, config.matchers, ctx)) {
-            return { start: j, len: v.tokens.length };
-          }
-        }
-      }
-      return null;
-    };
+    const entries = vocab
+      .map((entry) => {
+        const tokens = tokenize(entry);
+        return { entry, tokens, span: prepareSpan(tokens) };
+      })
+      .filter((e) => e.tokens.length);
+    const maxTokens = Math.max(1, ...entries.map((e) => e.tokens.length));
+    const index = indexUtterance(utt, maxTokens + config.maxExtraSplit);
 
     /* 1. Vocabulary words, scanned chronologically. Each entry counts once;
           at each position the longest matching entry wins. */
+    const byStart = new Map();
+    for (const e of entries) {
+      for (const o of occurrences(index, e.span)) {
+        if (!byStart.has(o.start)) byStart.set(o.start, []);
+        byStart.get(o.start).push({ ...o, entry: e.entry });
+      }
+    }
     const found = [];
     const usedEntries = new Set();
     for (let j = 0; j < utt.length; ) {
       let best = null;
-      for (const e of entries) {
-        if (usedEntries.has(e.entry)) continue;
-        for (const v of e.variants) {
-          const label = matchSpan(v.tokens, utt, j, config.matchers, ctx);
-          if (label && (!best || v.tokens.length > best.len)) {
-            best = { word: e.entry, start: j, len: v.tokens.length, matchType: label === "exact" ? v.type : label };
-          }
-        }
+      for (const o of byStart.get(j) ?? []) {
+        if (usedEntries.has(o.entry)) continue;
+        if (!best || o.len > best.len) best = o;
       }
       if (best) {
-        found.push(best);
-        usedEntries.add(best.word);
+        found.push({ word: best.entry, start: j, len: best.len, matchType: best.label });
+        usedEntries.add(best.entry);
         j += best.len;
       } else j++;
     }
@@ -1098,16 +1140,6 @@ function makeListSentMatcher({ config, L, ctx, compare }) {
     const counted = found.slice(0, cap);
     const countedWords = new Set(counted.map((f) => f.word));
     const baseScore = counted.length * cfg.perWord;
-
-    const matches = found.map((f, order) => ({
-      word: f.word,
-      matchedAs: utt.slice(f.start, f.start + f.len).join(" "),
-      matchType: f.matchType,
-      start: f.start,
-      end: f.start + f.len,
-      counted: order < cap,
-      points: order < cap ? cfg.perWord : 0,
-    }));
 
     const result = {
       uttered: counted.map((f) => f.word),
@@ -1118,7 +1150,15 @@ function makeListSentMatcher({ config, L, ctx, compare }) {
       // Everything below is additive detail; consumers can ignore it.
       details: {
         schema: 1,
-        matches,
+        matches: found.map((f, order) => ({
+          word: f.word,
+          matchedAs: joinTokens(utt.slice(f.start, f.start + f.len)),
+          matchType: f.matchType,
+          start: f.start,
+          end: f.start + f.len,
+          counted: order < cap,
+          points: order < cap ? cfg.perWord : 0,
+        })),
         limit: { value: limit ?? null, reached: found.length > cap },
         sentence: null,
       },
@@ -1132,7 +1172,10 @@ function makeListSentMatcher({ config, L, ctx, compare }) {
     const frameWords = [];
     const before = []; // before[b] = number of fixed words preceding blank b
     segments.forEach((seg, si) => {
-      for (const w of seg.split(/\s+/)) if (normalizeWord(w)) frameWords.push(w);
+      // Fixed words: whitespace-separated pieces that contain at least one token.
+      // (For unspaced languages, a whole segment may be one "word".)
+      const pieces = profile.join === "" ? [seg] : seg.split(/\s+/);
+      for (const w of pieces) if (tokenize(w).length) frameWords.push(w);
       if (si < blankCount) before.push(frameWords.length);
     });
 
@@ -1147,9 +1190,7 @@ function makeListSentMatcher({ config, L, ctx, compare }) {
     const text = frame ? frame.completion : 1;
     const anchors = frame
       ? frame.words.map((w) =>
-          w.inOrder === true
-            ? { start: w.utteranceIndex, end: w.utteranceIndex + w.matchedAs.split(" ").length }
-            : null
+          w.inOrder === true ? { start: w.utteranceIndex, end: w.utteranceEnd } : null
         )
       : [];
 
@@ -1159,17 +1200,17 @@ function makeListSentMatcher({ config, L, ctx, compare }) {
     const unitCache = new Map();
     const unitsOf = (candidate) => {
       if (!unitCache.has(candidate)) {
-        const toks = normalizeUtterance([candidate]);
+        const toks = tokenize(candidate);
         const units = [];
         for (let p = 0; p < toks.length; ) {
           const hit = byLength.find(
             (e) => p + e.tokens.length <= toks.length && e.tokens.every((t, k) => toks[p + k] === t)
           );
           if (hit) {
-            units.push({ vocab: hit.entry, variants: hit.variants });
+            units.push({ vocab: hit.entry, span: hit.span });
             p += hit.tokens.length;
           } else {
-            units.push({ vocab: null, variants: phraseVariants(toks[p], config, L) });
+            units.push({ vocab: null, span: prepareSpan([toks[p]]) });
             p++;
           }
         }
@@ -1177,6 +1218,10 @@ function makeListSentMatcher({ config, L, ctx, compare }) {
       }
       return unitCache.get(candidate);
     };
+    const findSpan = (span, from, to) =>
+      occurrences(index, span)
+        .filter((o) => o.start >= from && o.start + o.len <= to)
+        .sort((a, b) => a.start - b.start)[0] ?? null;
 
     const gapCursor = new Map(); // consecutive blanks share a gap; later ones start after earlier ones
     const blanks = [];
@@ -1195,7 +1240,7 @@ function makeListSentMatcher({ config, L, ctx, compare }) {
         let matched = 0;
         for (const u of units) {
           if (u.vocab && !countedWords.has(u.vocab)) continue; // not credited (absent or over the limit)
-          const hit = findSpan(u.variants, p, hi);
+          const hit = findSpan(u.span, p, hi);
           if (hit) {
             matched++;
             p = hit.start + hit.len;
@@ -1216,11 +1261,11 @@ function makeListSentMatcher({ config, L, ctx, compare }) {
       blanks.push({
         index: b,
         score: round4(best.score * anchor),
-        fill: best.score,   // how completely the blank itself was filled
-        anchor,             // how well its neighboring sentence words were said
+        fill: best.score,
+        anchor,
         bestCandidate: best.candidate,
         units: { matched: best.matched, total: best.total },
-        heard: utt.slice(lo, Math.max(lo, hi)).join(" "),
+        heard: joinTokens(utt.slice(lo, Math.max(lo, hi))),
         expected: candidates,
       });
     }
@@ -1253,60 +1298,47 @@ const dictionaryCache = new Map(); // url -> Promise<json>, shared by all compar
 export const clearDictionaryCache = () => dictionaryCache.clear();
 
 async function getJSON(url, fetchOptions) {
-    if (!dictionaryCache.has(url)) {
-        const request = (async () => {
-
-            const res = await fetch(url, fetchOptions);
-
-            if (!res.ok) throw new Error(`Could not load ${url} (HTTP ${res.status})`);
-
-            try {
-                return await res.json();
-            } catch (err) {
-                throw new Error(`Invalid JSON in ${url}: ${err.message}`);
-            }
-        })();
-
-        dictionaryCache.set(url, request);
-        request.catch(() => dictionaryCache.delete(url)); // don't cache failures
-    }
-    return dictionaryCache.get(url);
+  if (!dictionaryCache.has(url)) {
+    const request = (async () => {
+      const res = await fetch(url, fetchOptions);
+      if (!res.ok) throw new Error(`Could not load ${url} (HTTP ${res.status})`);
+      try {
+        return await res.json();
+      } catch (err) {
+        throw new Error(`Invalid JSON in ${url}: ${err.message}`);
+      }
+    })();
+    dictionaryCache.set(url, request);
+    request.catch(() => dictionaryCache.delete(url)); // don't cache failures
+  }
+  return dictionaryCache.get(url);
 }
 
-/** Cheap shape checks so a typo in a JSON file fails loudly, not silently. */
-const dictionaryValidators = {
-    contractions: (d) =>
-        isPlainObject(d) && Object.values(d).every((e) => Array.isArray(e) && e.length > 0),
-    homophones: (d) =>
-        Array.isArray(d) && d.every((g) => Array.isArray(g) && g.length > 1),
-    mercy: (d) => isPlainObject(d) && Object.values(d).every(Array.isArray),
-};
+const mercyValidator = (d) => isPlainObject(d) && Object.values(d).every(Array.isArray);
 
-/** Fetches every non-null entry of config.dictionarySources into a config layer. */
-async function loadDictionaries(config) {
-    const { dictionarySources, fetchOptions, dictionaryErrors } = config;
-    const dictionaries = {};
+/** Fetches the language's default dictionaries plus config.dictionarySources. */
+async function loadDictionaries(config, profile) {
+  const sources = { ...(profile.dictionarySources ?? {}), ...(config.dictionarySources ?? {}) };
+  const validators = { mercy: mercyValidator, ...(profile.dictionaryValidators ?? {}) };
+  const dictionaries = {};
 
-    await Promise.all(
-        Object.entries(dictionarySources ?? {})
-            .filter(([, url]) => url)
-            .map(async ([kind, url]) => {
-            try {
-                if (!dictionaryValidators[kind]) throw new Error(`Unknown dictionary type: ${kind}`);
-                const data = await getJSON(url, fetchOptions);
-
-                if (!dictionaryValidators[kind](data)) {
-                    throw new Error(`${url} doesn't look like a valid ${kind} dictionary`);
-                }
-                dictionaries[kind] = data;
-            } catch (err) {
-                if (dictionaryErrors === "warn") console.warn(`[utteranceMatcher] ${err.message}`);
-                else throw err;
-            }
-        })
-    );
-
-    return { dictionaries };
+  await Promise.all(
+    Object.entries(sources)
+      .filter(([, url]) => url)
+      .map(async ([kind, url]) => {
+        try {
+          const data = await getJSON(url, config.fetchOptions);
+          if (validators[kind] && !validators[kind](data)) {
+            throw new Error(`${url} doesn't look like a valid ${kind} dictionary`);
+          }
+          dictionaries[kind] = data;
+        } catch (err) {
+          if (config.dictionaryErrors === "warn") console.warn(`[utteranceMatcher] ${err.message}`);
+          else throw err;
+        }
+      })
+  );
+  return { dictionaries };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1314,69 +1346,79 @@ async function loadDictionaries(config) {
 /* ------------------------------------------------------------------ */
 
 /**
- * createComparer(...layers) is async: it fetches the dictionary files named
- * in dictionarySources, then layers  defaults < files < your layers.
+ * createComparer(...layers) is async: it fetches the language's dictionaries
+ * (plus any in dictionarySources), then layers  defaults < files < your layers.
  *
- *   const cmp = await createComparer(hungryMungryProfile);
- *   const result = cmp.compare(targetWords, utteranceWords);   // compare is sync
- *
- * Load once at startup and reuse cmp. Files are cached across comparers.
+ *   const cmp = await createComparer({ language: "zh" }, hungryMungryProfile);
+ *   const result = cmp.compare(targetWords, utterance);   // compare is sync
  */
 export async function createComparer(...layers) {
-    const preliminary = resolveConfig(...layers); // just to read dictionarySources
-    const fetched = await loadDictionaries(preliminary);
-    return createComparerSync(fetched, ...layers);
+  const preliminary = resolveConfig(...layers);
+  const fetched = await loadDictionaries(preliminary, resolveLanguage(preliminary.language));
+  return createComparerSync(fetched, ...layers);
 }
 
-/**
- * Synchronous variant: no fetching. Supply dictionaries inline (or from a
- * bundler's JSON import) via the layers. Handy for tests and offline use.
- */
+/** Synchronous variant: no fetching; supply dictionaries inline via the layers. */
 export function createComparerSync(...layers) {
-    const config = resolveConfig(...layers);
-    const L = buildLookups(config);
-    const ctx = { config };
+  const config = resolveConfig(...layers);
+  const profile = resolveLanguage(config.language);
+  const engine = makeEngine(config, profile);
 
-    function prepare(targetWords) {
-        const words = targetWords.map(normalizeWord);
-        return {
-            original: targetWords,
-            variants: words.map((_, i) => variantsFor(i, words, config, L)),
-        };
-    }
+  function prepare(targetWords) {
+    const words = targetWords.map((w) => engine.tokenize(w));
+    const spans = words.map((_, i) => {
+      const list = [];
+      let tokens = [];
+      for (let sp = 1; sp <= config.maxSpanWords && i + sp <= words.length; sp++) {
+        tokens = tokens.concat(words[i + sp - 1]);
+        list.push({ sp, ...engine.prepareSpan(tokens) });
+      }
+      return list;
+    });
+    const maxTokens = Math.max(1, ...spans.flat().map((s) => s.tokens.length));
+    return { original: targetWords, spans, maxTokens };
+  }
 
-    /**
-     * compare(target, utterance, { prior })
-     * `prior` (optional) is a previous result for the same target. Use it when
-     * scoring speech in segments: words already complete are not re-credited by
-     * repeated words in the new segment, and earlier progress is kept.
-     */
-    function compare(target, utteranceWords, options = {}) {
-        const prepared = Array.isArray(target) ? prepare(target) : target;
-        const n = prepared.variants.length;
-        const utt = normalizeUtterance(utteranceWords);
-        const prior = readPrior(options.prior, n);
-        const { retread, retreadWeight, completeAt, contiguityBonus } = config.alignment;
+  /**
+   * compare(target, utterance, { prior })
+   * `target`: array of words (or a prepare()d target). `utterance`: string or
+   * array of strings. `prior` (optional): a previous result for the same
+   * target, for scoring speech in segments (see alignment.retread).
+   */
+  function compare(target, utteranceWords, options = {}) {
+    const prepared = Array.isArray(target) ? prepare(target) : target;
+    const n = prepared.spans.length;
+    const utterArr = Array.isArray(utteranceWords) ? utteranceWords : [String(utteranceWords ?? "")];
+    const utt = utterArr.flatMap((s) => engine.tokenize(s));
 
-        const completed = prior ? prior.map((sc) => sc >= completeAt) : null;
-        const weights = prepared.variants.map((_, i) =>
-            completed?.[i] && retread !== "allow" ? (retread === "exclude" ? 0 : retreadWeight) : 1
-        );
-        const blocked = completed && retread === "exclude" ? completed : null;
-        const skip = completed && retread !== "allow" ? completed : null;
-        const adj = contiguityBonus ? 0.5 / (n + utt.length + 2) : 0;
+    const index = engine.indexUtterance(utt, prepared.maxTokens + config.maxExtraSplit);
+    const cand = prepared.spans.map(() => new Map());
+    prepared.spans.forEach((list, i) => {
+      for (const span of list) {
+        for (const o of engine.occurrences(index, span)) {
+          if (!cand[i].has(o.start)) cand[i].set(o.start, []);
+          cand[i].get(o.start).push({ sp: span.sp, l: o.len, label: o.label });
+        }
+      }
+    });
 
-        const { placements, used } = alignInOrder(prepared.variants, utt, config.matchers, ctx, {
-            weights,
-            blocked,
-            adj,
-        });
-        placeOutOfOrder(prepared.variants, utt, placements, used, config, ctx, skip);
-        return buildResult(prepared.original, utt, placements, used, config, prior);
-    }
+    const prior = readPrior(options.prior, n);
+    const { retread, retreadWeight, completeAt, contiguityBonus } = config.alignment;
+    const completed = prior ? prior.map((sc) => sc >= completeAt) : null;
+    const weights = Array.from({ length: n }, (_, i) =>
+      completed?.[i] && retread !== "allow" ? (retread === "exclude" ? 0 : retreadWeight) : 1
+    );
+    const blocked = completed && retread === "exclude" ? completed : null;
+    const skip = completed && retread !== "allow" ? completed : null;
+    const adj = contiguityBonus ? 0.5 / (n + utt.length + 2) : 0;
 
-    const matchListSent = makeListSentMatcher({ config, L, ctx, compare });
-    return { config, prepare, compare, matchListSent };
+    const { placements, used } = alignInOrder(cand, utt.length, { weights, blocked, adj });
+    placeOutOfOrder(cand, placements, used, config, utt.length, skip);
+    return buildResult(prepared.original, utt, placements, used, config, profile, prior);
+  }
+
+  const matchListSent = makeListSentMatcher({ config, profile, engine, compare });
+  return { config, profile, prepare, compare, matchListSent };
 }
 
 let defaultComparer = null; // shared by matchUtteranceListSent calls without custom config
@@ -1388,14 +1430,14 @@ let defaultComparer = null; // shared by matchUtteranceListSent calls without cu
  *   const cmp = await createComparer(config);  cmp.matchListSent(...)
  */
 export async function matchUtteranceListSent(vocab, utterance, sentence = null, limit = null, config = null) {
-    let cmp;
-    if (config) cmp = await createComparer(config);
-    else {
-        defaultComparer ??= createComparer().catch((err) => {
-            defaultComparer = null; // don't cache a failed load
-            throw err;
-        });
-        cmp = await defaultComparer;
-    }
-    return cmp.matchListSent(vocab, utterance, sentence, limit);
+  let cmp;
+  if (config) cmp = await createComparer(config);
+  else {
+    defaultComparer ??= createComparer().catch((err) => {
+      defaultComparer = null; // don't cache a failed load
+      throw err;
+    });
+    cmp = await defaultComparer;
+  }
+  return cmp.matchListSent(vocab, utterance, sentence, limit);
 }
