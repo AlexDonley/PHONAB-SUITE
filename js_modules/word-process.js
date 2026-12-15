@@ -255,18 +255,6 @@ export function clusterCompArr(targetArrLocal, utterArrLocal) {
         scoreMap.push(thisIncrement)
     })
 
-    // for (let n = 0; n < clustersMap.length; n++) {
-    //     if (clustersMap[n] > 0) {
-    //         if (clustersMap[n] == maxCluster) {
-    //                 //targDisplay.children[n].classList.add("full-point")
-    //                 rawScore += 1.0
-    //         } else {
-    //                 //targDisplay.children[n].classList.add("half-point")
-    //                 rawScore += 0.5
-    //         }
-    //     }
-    // }
-
     const percent = Math.round(100 * rawScore / targetArrLocal.length, 1)
 
     console.log(scoreMap, rawScore)
@@ -389,18 +377,14 @@ export function genWPStrToArr(str, lang) {
 
     newArr = omitWords(newArr)
 
-    let n = 0
+    if (lang == "en") { 
+        newArr.forEach((word, n) => {
 
-    newArr.forEach(word => {
-
-        //add a function to account for $, degrees, %, #
-
-        if (!isNaN(word)) {
-            newArr.splice(n, 1, ...numToTexts(word))
-        }
-        
-        n++
-    })
+            if (!isNaN(word)) {
+                newArr.splice(n, 1, ...numToTexts(word))
+            }
+        })
+    }
 
     return newArr
 }
