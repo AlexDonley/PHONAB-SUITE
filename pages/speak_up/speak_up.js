@@ -5,8 +5,8 @@ import {
     setLanguage, startRecLoop, stopRecLoop
 } from '../../js_modules/speech-rec.js'
 import { 
-    genWPStrToArr, queueToArr,
-    createComparer, toScoreArray, makeFuzzyMatcher 
+    genWPStrToArr, queueToArr, omitPunct,
+    createComparer, toScoreArray 
 } from '../../js_modules/word-process.js'
 import { synthEvent, synthSpeak, getVoicesForLang } from '../../js_modules/speech-synth.js'
 import { startRainbow, genCompGrad, genStepConicGrad } from '../../js_modules/gradients.js'
@@ -38,10 +38,12 @@ const stopWatch       = document.querySelector('#stopWatch');
 const topAwards       = document.querySelector('#topAwards');
 const settingsMenu    = document.querySelector('.settings-menu');
 const ffLang          = document.querySelector('#ffLang');
-const oscType         = document.querySelector('#oscType')
-const cumulCheck      = document.querySelector('#cumulCheck')
-const autoCheck       = document.querySelector('#autoCheck')
-const autoLimit       = document.querySelector('#autoLimit')
+const oscType         = document.querySelector('#oscType');
+const cumulCheck      = document.querySelector('#cumulCheck');
+const autoCheck       = document.querySelector('#autoCheck');
+const autoLimit       = document.querySelector('#autoLimit');
+const lowerCheck      = document.querySelector('#lowerCheck');
+const punctCheck      = document.querySelector('#punctCheck');
 const micBtn          = document.querySelector('#micBtn');
 const voiceSelect     = document.querySelector('#voiceSelect');   
 const synthSpeed      = document.querySelector('#synthSpeed');
@@ -334,23 +336,23 @@ async function startQueue(idArr) {
             }
         })
 
-        const fullId = thisId + "*" + targIterations
-        complObjs[fullId] = genPresetObj(sectData)
+        const fullId = thisId + "*" + targIterations;
+        complObjs[fullId] = genPresetObj(sectData);
 
-        const newAward = awardProgElem(fullId, sectData.award)
-        topAwards.prepend(newAward)
+        const newAward = awardProgElem(fullId, sectData.award);
+        topAwards.prepend(newAward);
 
-        targIterations++
+        targIterations++;
     }
 
-    populateSources(sourcesArr)
-    loadSect(globCurrents['sect'] + "*" + globCurrents['iter'])
-    shiftContentBlocks('game')
+    populateSources([sourcesArr[sourcesArr.length - 1]]);
+    loadSect(globCurrents['sect'] + "*" + globCurrents['iter']);
+    shiftContentBlocks('game');
 
     const newQR = genQRstr({
         "p" : globCurrents['sect']
-    })
-    genNewQR(newQR, viewQR)
+    });
+    genNewQR(newQR, viewQR);
 }
 
 async function startFreef() {
@@ -383,7 +385,7 @@ speechRec.addEventListener("result", (e) => {
         .map((result) => result.transcript)
         .join("");
 
-    utteredWords = genWPStrToArr(text, targetLang)
+    utteredWords = genWPStrToArr(text, targetLang);
 
     populateUtterances(utteredWords, utterTexts)
 
@@ -751,47 +753,32 @@ function loadFrag(sentN){
             }
         }
 
-        const text = arr[n]
-        const newContent = document.createElement('ruby')
-        newContent.innerText = text
+        let thisText = arr[n]
+        if (punctCheck.checked) {
+            thisText = omitPunct(thisText);
+        };
+        if (lowerCheck.checked) {
+            thisText = thisText.toLowerCase();
+        };
+        const newContent = document.createElement('ruby');
+        newContent.innerText = thisText;
 
         const newCaption = document.createElement('rt')
         // something weird about the boolean here, TODO: fix it idk
         if (!(captionDropdown.value == 'false')) {
-            newCaption.innerText = parseAndCaption(text, captionDropdown.value, targetLang, newCaption)
+            newCaption.innerText = parseAndCaption(thisText, captionDropdown.value, targetLang, newCaption)
         }
         if (!capBool){
             newCaption.classList.add('hide')
         }
-        newCaption.dataset.word = text
+        newCaption.dataset.word = thisText
 
         newContent.append(newCaption)
-        
-        // if (monocharLangs.includes(targetLang)) {
-
-        //     const thisPin = charToPin(text)
-        //     let pinWithTone = ''
-
-        //     if (thisPin) {
-        //         pinWithTone = pinNumToDiacritic(thisPin)
-        //     }
-
-        //     newContent = constructPinRT(
-        //         text, pinWithTone, 'under'
-        //     )
-
-        //     if ( ! (pinyinDropdown.value == 'pinyin') ) {
-        //         newContent.children[0].children[0].classList.add('hide')
-        //     }
-
-        // } else {
-        //     newContent = document.createTextNode(text)
-        // }
         
         newSpan.append(newContent)
         
         newSpan.addEventListener('click', synthSpeakClosure(
-            text
+            thisText
         ))
 
         targWrap.append(newSpan)

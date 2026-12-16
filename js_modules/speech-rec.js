@@ -33,34 +33,19 @@ export function setLanguage(str) {
     return str
 }
 
-export function startRecLoop(loopBool, interBool, contBool, langStr) {
+export function startRecLoop(loopBool, interBool, contBool) {
     willLoop = loopBool
     
-    speechRec.interimResults = interBool
-    speechRec.continous = contBool
+    speechRec.interimResults = interBool;
+    speechRec.continous = contBool;
+
+    // TO DO: decide later how to handle TTS punctuation
+    //speechRec.unspokenPunctuation = true;
     
     if (!isRecognizing) {
-        speechRec.start()
-    }
+        speechRec.start();
+    };
 }
-
-// export const recResults = speechRec.addEventListener("result", (e) => {
-    
-//     // console.log(e.results)
-
-//     const text = Array.from(e.results)
-//         .map((result) => result[0])
-//         .map((result) => result.transcript)
-//         .join("");
-
-//     console.log(text)
-
-//     if (e.results[0].isFinal) {
-//         return [text, 'final']
-//     } else {
-//         return [text, 'not final']
-//     }
-// })
 
 speechRec.addEventListener("audiostart", () => {
     console.log('audio bite ' + audiocount + ' has started')

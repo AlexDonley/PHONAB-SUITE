@@ -1,4 +1,4 @@
-// import { omitPunctuation, omitWords, parseColon, numToTexts, genWPStrToArr } from './word-process.js'
+// import { omitPunct, omitWords, parseColon, numToTexts, genWPStrToArr } from './word-process.js'
 import { monocharLangs, charToPin } from './universal-phonics.js'
 
 
@@ -65,7 +65,7 @@ loadHomophones();
 
 // Functions
 
-export function omitPunctuation(str) {
+export function omitPunct(str) {
     const noPunct = str.replace(/[.。…—,，\/#!！$%\^&\*;；{}=_`~()[\]?？]/g,"").replace(/\s+/g, " ");
     return noPunct;
 }
@@ -361,11 +361,10 @@ export function numToTexts(int, andBool) {
     return newTextsArr;
 }
 
-export function genWPStrToArr(str, lang) {
+export function genWPStrToArr(str, lang, config = {}) {
     
-    str = str.toLowerCase()
-    
-    str = omitPunctuation(str)
+    // str = str.toLowerCase()
+    // str = omitPunct(str)
 
     let newArr
     
@@ -375,16 +374,17 @@ export function genWPStrToArr(str, lang) {
         newArr = str.split(' ')
     }
 
-    newArr = omitWords(newArr)
+    newArr = newArr.filter(str => str !== "");
+    // newArr = omitWords(newArr)
 
-    if (lang == "en") { 
-        newArr.forEach((word, n) => {
+    // if (lang == "en") { 
+    //     newArr.forEach((word, n) => {
 
-            if (!isNaN(word)) {
-                newArr.splice(n, 1, ...numToTexts(word))
-            }
-        })
-    }
+    //         if (!isNaN(word)) {
+    //             newArr.splice(n, 1, ...numToTexts(word))
+    //         }
+    //     })
+    // }
 
     return newArr
 }
