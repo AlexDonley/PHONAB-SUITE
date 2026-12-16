@@ -294,47 +294,48 @@ async function checkAndStart() {
 async function startQueue(idArr) {
     
     // disable language change
-    ffLang.disabled = true
+    ffLang.disabled = true;
 
     // reset oscillator frequency to low frequency
     // TO DO: change this so that it resets on each load to a random value
-    defaultFreq = 100
+    defaultFreq = 100;
 
     // start timer countdown if mode dictates it
     if (!timerMode == 0) {
-        startTimer(stopWatch)
-    }
+        startTimer(stopWatch);
+    };
    
-    globCurrents['iter'] = targIterations
-    globCurrents['sect'] = null
+    globCurrents['iter'] = targIterations;
+    globCurrents['sect'] = null;
 
-    let sourcesArr = []
+    let sourcesArr = [];
 
     for (let n = 0; n < idArr.length; n++){
 
-        const thisId = idArr[n]
+        const thisId = idArr[n];
 
         if (globCurrents['sect'] == null) {
-            globCurrents['sect'] = thisId
-        }
-        const sectData = await getPartById(thisId)
+            globCurrents['sect'] = thisId;
+        };
+        const sectData = await getPartById(thisId);
 
         // grab mercy words
-        console.log(sectData.source_id)
-        const thisSource = await getSourceById(sectData.source_id)
-        const thisMercy = thisSource.mercy_words
-        sourcesArr.push(thisSource)
-
+        const thisSource = await getSourceById(sectData.source_id);
+        const thisMercy = thisSource.mercy_words;
+        if (!sourcesArr.some(source => source.id === thisSource.id)) {
+            sourcesArr.push(thisSource);
+        };
+        
         if (n == idArr.length - 1) {
-            populateSections(sectData.source_id)
-        }
+            populateSections(sectData.source_id);
+        };
 
         currentCompare = await createComparer( {
             outOfOrder: { mode: "proportional" },
             dictionaries: {
                 mercy: thisMercy
             }
-        })
+        });
 
         const fullId = thisId + "*" + targIterations;
         complObjs[fullId] = genPresetObj(sectData);
@@ -345,7 +346,7 @@ async function startQueue(idArr) {
         targIterations++;
     }
 
-    populateSources([sourcesArr[sourcesArr.length - 1]]);
+    populateSources(sourcesArr);
     loadSect(globCurrents['sect'] + "*" + globCurrents['iter']);
     shiftContentBlocks('game');
 
