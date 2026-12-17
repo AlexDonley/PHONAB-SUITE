@@ -356,7 +356,7 @@
   },
   {
     "english": "what is it like",
-    "chinese": "它是什麼樣子的",
+    "chinese": "是什麼樣子呢",
     "pos": "phrase"
   },
   {
@@ -366,7 +366,7 @@
   },
   {
     "english": "out there where",
-    "chinese": "在哪裡",
+    "chinese": "在外面的世界",
     "pos": "phrase"
   },
   {
@@ -386,7 +386,7 @@
   },
   {
     "english": "Now that",
-    "chinese": "現在",
+    "chinese": "如今",
     "pos": "adv"
   },
   {
@@ -411,12 +411,12 @@
   },
   {
     "english": "might",
-    "chinese": "可能",
+    "chinese": "也許",
     "pos": "verb"
   },
   {
     "english": "just",
-    "chinese": "就",
+    "chinese": "就會",
     "pos": "adv"
   },
   {
@@ -431,7 +431,7 @@
   },
   {
     "english": "go",
-    "chinese": "走",
+    "chinese": "去",
     "pos": "verb"
   },
   {
