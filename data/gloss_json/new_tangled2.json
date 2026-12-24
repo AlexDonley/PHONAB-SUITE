@@ -1,0 +1,389 @@
+[
+  {
+    "text": "Tomorrow",
+    "type": "word",
+    "pos": "noun",
+    "disp_idx": [0],
+    "lex_idx": [0],
+    "trans": {
+        "zh": {
+            "text": "明天",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "night",
+    "type": "word",
+    "pos": "noun",
+    "disp_idx": [1],
+    "lex_idx": [1],
+    "trans": {
+        "zh": {
+            "text": "晚上",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": ",",
+    "type": "punct"
+  },
+  {
+    "text": "the",
+    "type": "",
+    "pos": "det",
+    "disp_idx": [2],
+    "lex_idx": [2],
+    "trans": {
+        
+    }
+  },
+  {
+    "text": "the lights",
+    "type": "",
+    "pos": "noun",
+    "disp_idx": [2],
+    "lex_idx": [3],
+    "trans": {
+        "zh": {
+            "text": "燈光",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "will",
+    "type": "",
+    "pos": "verb",
+    "disp_idx": [3],
+    "lex_idx": [4],
+    "trans": {
+        "zh": {
+            "text": "將會",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "appear",
+    "type": "",
+    "pos": "verb",
+    "disp_idx": [4],
+    "lex_idx": [5],
+    "trans": {
+        "zh": {
+            "text": "出現",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": ",",
+    "type": "punct"
+  },
+  {
+    "text": "just like",
+    "type": "word",
+    "pos": "conj",
+    "disp_idx": [5],
+    "lex_idx": [6],
+    "trans": {
+        "zh": {
+            "text": "就像_的那樣",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "they",
+    "type": "word",
+    "pos": "pro",
+    "disp_idx": [7],
+    "lex_idx": [8],
+    "trans": {
+        "zh": {
+            "text": "他們",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "do",
+    "type": "word",
+    "pos": "verb",
+    "disp_idx": [9],
+    "lex_idx": [10],
+    "trans": {
+        "zh": {
+            "text": "所做",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "on",
+    "type": "word",
+    "pos": "prep",
+    "disp_idx": [10],
+    "lex_idx": [11],
+    "trans": {
+        "zh": {
+            "text": "在_時",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "my",
+    "type": "word",
+    "pos": "poss",
+    "disp_idx": [11],
+    "lex_idx": [12],
+    "trans": {
+        "zh": {
+            "text": "我",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "birthday",
+    "type": "word",
+    "pos": "noun",
+    "disp_idx": [12],
+    "lex_idx": [13],
+    "trans": {
+        "zh": {
+            "text": "生日",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "each",
+    "type": "word",
+    "pos": "adj",
+    "disp_idx": [13],
+    "lex_idx": [14],
+    "trans": {
+        "zh": {
+            "text": "每",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "year",
+    "type": "word",
+    "pos": "noun",
+    "disp_idx": [14],
+    "lex_idx": [15],
+    "trans": {
+        "zh": {
+            "text": "年",
+            "idx": []
+        }
+    }    
+  },
+  {
+    "text": ",",
+    "type": "punct"
+  },
+  {
+    "text": "what is it like",
+    "type": "phrase",
+    "pos": "phrase",
+    "disp_idx": [15],
+    "lex_idx": [16],
+    "trans": {
+        "zh": {
+            "text": "是什麼樣子呢",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": ",",
+    "type": "punct"
+  },
+  {
+    "text": "out there where",
+    "type": "phrase",
+    "pos": "phrase",
+    "disp_idx": [16],
+    "lex_idx": [17],
+    "trans": {
+        "zh": {
+            "text": "在外面的世界",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "they",
+    "type": "word",
+    "pos": "pro",
+    "disp_idx": [17],
+    "lex_idx": [18],
+    "trans": {
+        "zh": {
+            "text": "它們",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "glow",
+    "type": "word",
+    "pos": "verb",
+    "disp_idx": [18],
+    "lex_idx": [19],
+    "trans": {
+        "zh": {
+            "text": "發光",
+            "idx": []
+        }
+    }    
+  },
+  {
+    "text": "?",
+    "type": "punct"
+  },
+  {
+    "text": "Now that",
+    "type": "word",
+    "pos": "adv",
+    "disp_idx": [19],
+    "lex_idx": [20],
+    "trans": {
+        "zh": {
+            "text": "如今",
+            "idx": []
+        }
+    }    
+  },
+  {
+    "text": "I",
+    "type": "word",
+    "pos": "pro",
+    "disp_idx": [20],
+    "lex_idx": [21],
+    "trans": {
+        "zh": {
+            "text": "我",
+            "idx": []
+        }
+    }    
+  },
+{
+    "text": "'m",
+    "ext": "am",
+    "type": "word",
+    "pos": "verb",
+    "disp_idx": [20],
+    "lex_idx": [22],
+    "trans": {
+
+    }
+  },
+  {
+    "text": "older",
+    "type": "word",
+    "pos": "adj",
+    "disp_idx": [21],
+    "lex_idx": [23],
+    "trans": {
+        "zh": {
+            "text": "年紀比較大了",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": ",",
+    "type": "punct"
+  },
+  {
+    "text": "mother",
+    "type": "word",
+    "pos": "noun",
+    "disp_idx": [22],
+    "lex_idx": [24],
+    "trans": {
+        "zh": {
+            "text": "媽媽",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "might",
+    "type": "word",
+    "pos": "verb",
+    "disp_idx": [23],
+    "lex_idx": [25],
+    "trans": {
+        "zh": {
+            "text": "也許",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "just",
+    "type": "word",
+    "pos": "adv",
+    "disp_idx": [24],
+    "lex_idx": [26],
+    "trans": {
+        "zh": {
+            "text": "就會",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "let",
+    "type": "word",
+    "pos": "verb",
+    "disp_idx": [25],
+    "lex_idx": [27],
+    "trans": {
+        "zh": {
+            "text": "讓",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "me",
+    "type": "word",
+    "pos": "pro",
+    "disp_idx": [26],
+    "lex_idx": [28],
+    "trans": {
+        "zh": {
+            "text": "我",
+            "idx": []
+        }
+    }
+  },
+  {
+    "text": "go",
+    "type": "word",
+    "pos": "verb",
+    "disp_idx": [27],
+    "lex_idx": [29],
+    "trans": {
+        "zh": {
+            "text": "去",
+            "idx": []
+        }
+    }    
+  },
+  {
+    "text": "...",
+    "type": "punct"
+  }
+]

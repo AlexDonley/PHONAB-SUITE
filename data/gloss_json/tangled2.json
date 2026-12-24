@@ -8,10 +8,15 @@
     "english": "I",
     "chinese": "我",
     "pos": "pro"
+  },  
+  {
+    "english": "'ll",
+    "chinese": "會",
+    "pos": "verb"
   },
   {
-    "english": "ll re-read",
-    "chinese": "會重讀",
+    "english": "re-read",
+    "chinese": "重讀",
     "pos": "verb"
   },
   {
@@ -55,8 +60,13 @@
     "pos": "pro"
   },
   {
-    "english": "ll paint",
-    "chinese": "會_粉刷",
+    "english": "'ll",
+    "chinese": "就會",
+    "pos": "verb"
+  },
+  {
+    "english": "paint",
+    "chinese": "粉刷",
     "pos": "verb"
   },
   {
@@ -205,8 +215,13 @@
     "pos": "pro"
   },
   {
-    "english": "ll keep",
-    "chinese": "會一直",
+    "english": "ll",
+    "chinese": "會",
+    "pos": "verb"
+  },
+  {
+    "english": "keep",
+    "chinese": "一直",
     "pos": "verb"
   },
   {
@@ -300,8 +315,13 @@
     "pos": "noun"
   },
   {
-    "english": "will appear",
-    "chinese": "將會出現",
+    "english": "will",
+    "chinese": "將會",
+    "pos": "verb"
+  },
+  {
+    "english": "appear",
+    "chinese": "出現",
     "pos": "verb"
   },
   {
@@ -435,7 +455,7 @@
     "pos": "verb"
   },
   {
-    "english": "...",
+    "english": "…",
     "chinese": "",
     "pos": ""
   }
