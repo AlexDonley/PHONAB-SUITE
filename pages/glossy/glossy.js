@@ -84,7 +84,7 @@ let menuTog = true;
 
 const availableGlosses = [
     'apple', 'hungry1', 'hungry3',
-    'tangled1', 'tangled2', 'joseph1', 'joseph2', 
+    'tangled1', 'tangled2', 'new_tangled2', 'joseph1', 'joseph2', 
     'pay_it1', 'pay_it2', 'sick1', 'sick2', 'work', 
     'fly', 'busytown1', 'busytown2', 'busytown3', 'busytown4',
     'busytown5', 'busytown6', 'halloween', 'christmas', 'children', 'dragonboat'
@@ -155,20 +155,62 @@ function getSentenceJSON(name) {
         .then(data => {
             currentSentences = data
             
-            clearAll()
-            setSentence(currentSentences)
+            if (name == "new_tangled2") {
+                console.log("new sentence system")
+                newLoadText(currentSentences)
+            } else {
+                setSentence(currentSentences)
+            }
+            
             toggleMenu()
-
             currentIdx = -1
         })
     }
 }
 
+function newLoadText(dictArr) {
+    clearAll();
+
+    dictArr.forEach((set, n) => {
+        const newSpan = document.createElement('span')
+        newSpan.innerText = set.text
+        
+        if (!(set.type == "punct")) {
+            
+            newSpan.id = "n" + n;
+
+            newSpan.dataset['disp_idx'] = set.disp_idx[0];
+            newSpan.dataset['lex_idx'] = set.lex_idx[0];
+
+            newSpan.classList.add('lex');
+            switch (highlightSelector.value) {
+                case "default":
+                    newSpan.classList.add(set.pos);
+                    break;
+                case "montessori":
+                    newSpan.classList.add(set.pos, "montessori");
+                    break;
+                case "three-tone":
+                    if (set.pos == 'noun' || set.pos == 'verb') {
+                        newSpan.classList.add(set.pos)
+                    }
+                    break;
+            }
+        }
+        
+        fullText.append(newSpan)
+        fullText.innerHTML += "<span> </span>"
+    })
+
+    fullText.append(document.createElement('br'))
+    fullText.append(document.createElement('br'))
+    fullText.append(document.createElement('br'))
+}
+
 function setSentence(arr){
-    let n = 0
-    fullText.innerHTML = ''
+    clearAll();
     
-    arr.forEach((set) => {
+    arr.forEach((set, n) => {
         const newSpan = document.createElement('span')
         newSpan.innerText = set.english
         
@@ -193,8 +235,6 @@ function setSentence(arr){
         
         fullText.append(newSpan)
         fullText.innerHTML += "<span> </span>"
-
-        n++
     })
 
     fullText.append(document.createElement('br'))
@@ -205,17 +245,24 @@ function setSentence(arr){
 window.addEventListener('mousedown', (e) => {
     // console.log(e.target);
 
-    const checkClass = e.target.classList
+    const checkClass = e.target.classList;
 
     if (checkClass.contains('snip')) {
-        const targetIndex = e.target.id.substring(1)
+        const targetIndex = e.target.id.substring(1);
         
-        highlightTranslate(targetIndex)
-    }
+        highlightTranslate(targetIndex);
+    };
+
+    if (checkClass.contains('lex')) {
+        const targetIndex = e.target.getAttribute('data-disp_idx');
+        //console.log(targetIndex);
+        
+        newHighlightTranslate(targetIndex);
+    };
 
     if (checkClass.contains('menu-background')) {
-        toggleMenu()
-    }
+        toggleMenu();
+    };
 
     if(checkClass.contains('entry')) {
         
@@ -231,23 +278,34 @@ window.addEventListener('mousedown', (e) => {
     }
 });
 
+function newHighlightTranslate(idx) {
+
+    console.log(idx);
+    const elems = [...document.querySelectorAll('[data-disp_idx]')].filter(el => el.dataset.dispIdx == idx);
+
+    elems.forEach(elem => {
+        console.log(elem.id.substring(1));
+        elem.classList.add('color');
+    })
+}
+
 function highlightTranslate(idx) {
-    currentIdx = idx
-    const targetWord = currentSentences[idx].english
+    currentIdx = idx;
+    const targetWord = currentSentences[idx].english;
 
     fillMaxFontSize(highLight, targetWord, 15);
 
-    let translation_check = targetWord.toLowerCase() + "_" + currentSentences[idx].chinese
-    console.log(translation_check)
+    let translation_check = targetWord.toLowerCase() + "_" + currentSentences[idx].chinese;
+    console.log(translation_check);
 
     if (!translated.includes(translation_check)) {
-        addGloss(idx)
-        translated.push(translation_check)
+        addGloss(idx);
+        translated.push(translation_check);
     }
 
-    const pickElement = document.querySelector("#n" + idx)
+    const pickElement = document.querySelector("#n" + idx);
     if (!pickElement.classList.contains('color')) {
-        pickElement.classList.add('color')
+        pickElement.classList.add('color');
     }
 }
 
